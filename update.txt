@@ -1,4 +1,4 @@
-version=0.13.1
-note=Fixes captchas that couldn't be clicked in the browser.
-deck=https://raw.githubusercontent.com/littlesten/RetroBuddy/downloads/0.13.1/RetroBuddy-SteamDeck-Installer.tar.gz 47193268 fd399590896814717f543f4b25f8413a1ebb800e289706cb6496612df0055aeb
-windows=https://raw.githubusercontent.com/littlesten/RetroBuddy/downloads/0.13.1/RetroBuddy-Windows-Installer.zip 49908563 3a72226f1e9fac1dd7abc75485a45b63e9caf262c9e3bffcaf9e4347cb7cdaf0
+version=0.13.2
+note=Helps captchas and buttons work in the browser, and lets you open a page in your usual browser instead.
+deck=https://raw.githubusercontent.com/littlesten/RetroBuddy/downloads/0.13.2/RetroBuddy-SteamDeck-Installer.tar.gz 47194854 a92db0986aef701531e358d52f1d2f074f5bd8cfe8921d1b1b261d8b5c5ffe63
+windows=https://raw.githubusercontent.com/littlesten/RetroBuddy/downloads/0.13.2/RetroBuddy-Windows-Installer.zip 49912409 4559404d3b7328e71cf928d59609adf5732b1b1d0b6966aa39e7b60d1582d63d
