@@ -1,0 +1,62 @@
+diff --git a/meson.build b/meson.build
+index dc93f8f..3c9e13a 100644
+--- a/meson.build
++++ b/meson.build
+@@ -2249,7 +2249,7 @@ if not get_option('usb_redir').auto() or have_system
+                         version: '>=0.6', method: 'pkg-config')
+ endif
+ libusb = not_found
+-if not get_option('libusb').auto() or have_system
++if not get_option('libusb').disabled() and (not get_option('libusb').auto() or have_system)  # RetroBuddy: off means off
+   libusb = dependency('libusb-1.0', required: get_option('libusb').enabled(),
+                       version: '>=1.0.13', method: 'pkg-config')
+ endif
+diff --git a/ui/libretro.c b/ui/libretro.c
+index bcadc28..cabdc7e 100644
+--- a/ui/libretro.c
++++ b/ui/libretro.c
+@@ -5684,7 +5684,7 @@ RETRO_API void retro_run(void)
+         } else {
+             /* No framebuffer yet */
+             glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)fbo);
+-            glClearColor(0.0f, 0.0f, 0.2f, 1.0f);
++            glClearColor(0.0f, 0.0f, 0.0f, 1.0f); /* RetroBuddy: black, as its loading screen waits for a picture */
+             glClear(GL_COLOR_BUFFER_BIT);
+             glBindFramebuffer(GL_FRAMEBUFFER, 0);
+         }
+@@ -6074,8 +6074,21 @@ RETRO_API bool retro_unserialize(const void *data, size_t size)
+ /* Memory stubs                                                              */
+ /* ========================================================================= */
+ 
+-RETRO_API void  *retro_get_memory_data(unsigned id) { (void)id; return NULL; }
+-RETRO_API size_t retro_get_memory_size(unsigned id) { (void)id; return 0; }
++/* RetroBuddy: the console's memory, for its value search */
++static RAMBlock *guest_ram_block(void)
++{
++    return emu_initialized ? qemu_ram_block_by_name("xbox.ram") : NULL;
++}
++RETRO_API void *retro_get_memory_data(unsigned id)
++{
++    RAMBlock *rb = id == RETRO_MEMORY_SYSTEM_RAM ? guest_ram_block() : NULL;
++    return rb ? qemu_ram_get_host_addr(rb) : NULL;
++}
++RETRO_API size_t retro_get_memory_size(unsigned id)
++{
++    RAMBlock *rb = id == RETRO_MEMORY_SYSTEM_RAM ? guest_ram_block() : NULL;
++    return rb ? qemu_ram_get_used_length(rb) : 0;
++}
+ 
+ /* ========================================================================= */
+ /* Misc                                                                      */
+diff --git a/ui/meson.build b/ui/meson.build
+index 6fd9c94..258ef05 100644
+--- a/ui/meson.build
++++ b/ui/meson.build
+@@ -25,6 +25,7 @@ xemu_ss.add(files(
+   'libretro.c',
+   'libretro-chihiro.c',
+   'libretro-prof.c',
++  'libretro-compat.c',
+   'libretro-state.c',
+   'libretro-settings-stub.c',
+   'libretro-stubs.c',

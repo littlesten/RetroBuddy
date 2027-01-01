@@ -1,0 +1,12 @@
+[binaries]
+c = '/home/claude/next/xw/bin/x86_64-w64-mingw32-gcc'
+cpp = '/home/claude/next/xw/bin/x86_64-w64-mingw32-g++'
+ar = 'x86_64-w64-mingw32-gcc-ar-posix'
+strip = 'x86_64-w64-mingw32-strip'
+windres = 'x86_64-w64-mingw32-windres'
+pkg-config = '/home/claude/next/xw/bin/x86_64-w64-mingw32-pkg-config'
+[host_machine]
+system = 'windows'
+cpu_family = 'x86_64'
+cpu = 'x86_64'
+endian = 'little'

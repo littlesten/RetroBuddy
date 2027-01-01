@@ -1,0 +1,15 @@
+// m68ktest folder/*.json.bin : checks every instruction against the SingleStepTests set
+#include "../src/m68k.h"
+#include <cstring>
+#include <map>
+struct T : M68k { static u8* mem; u16 r16(u32 a) override { return mem[a] << 8 | mem[a + 1]; } u8 r8(u32 a) override { return mem[a]; } void w16(u32 a, u16 v) override { mem[a] = v >> 8; mem[a + 1] = v; } void w8(u32 a, u8 v) override { mem[a] = v; } void irqAck(int) override {} }; u8* T::mem = new u8[1 << 24]();
+int main(int c, char** v) {
+  int bad = 0; for (int f = 1; f < c; f++) { FILE* h = fopen(v[f], "rb"); fseek(h, 0, 2); long n = ftell(h); rewind(h); std::vector<u8> d(n); if (fread(d.data(), 1, n, h) != (size_t)n) return 1; fclose(h); size_t p = 0; auto u = [&] { u32 x; memcpy(&x, &d[p], 4); p += 4; return x; }; u(); u32 cnt = u(); int fail = 0, cf = 0, run = 0; std::string first;
+    for (u32 i = 0; i < cnt; i++) {
+      struct S { u32 r[19]; u32 pf[2]; std::vector<std::pair<u32, u16>> ram; } st[2]; u(); u(); u(); u(); u32 l = u(); std::string nm((char*)&d[p], l); p += l; for (auto& q : st) { u(); u(); for (auto& x : q.r) x = u(); q.pf[0] = u(); q.pf[1] = u(); u32 k = u(); while (k--) { u32 a = u(); u16 w; memcpy(&w, &d[p], 2); p += 2; q.ram.push_back({a, w}); } }
+      u(); u(); u32 cyc = u(), tr = u(); bool ae = false; while (tr--) { u8 t = d[p++]; u(); if (t) p += 20; if (t == 4 || t == 5) ae = true; } if (ae) continue; run++;
+      T t; memset(&t.s, 0, sizeof t.s); auto& a = st[0]; for (int k = 0; k < 8; k++) t.s.d[k] = a.r[k]; for (int k = 0; k < 7; k++) t.s.a[k] = a.r[8 + k]; bool su = a.r[17] & 0x2000; t.s.a[7] = su ? a.r[16] : a.r[15]; t.s.osp = su ? a.r[15] : a.r[16]; t.s.sr = a.r[17]; t.s.pc = a.r[18] - 4; for (auto& q : a.ram) { T::mem[q.first] = q.second >> 8; T::mem[q.first + 1] = q.second; } u32 pc = t.s.pc & 0xFFFFFF; T::mem[pc] = a.pf[0] >> 8; T::mem[pc + 1] = a.pf[0]; T::mem[pc + 2] = a.pf[1] >> 8; T::mem[pc + 3] = a.pf[1];
+      t.step(); auto& b = st[1]; bool ok = true; for (int k = 0; k < 8; k++) ok &= t.s.d[k] == b.r[k]; for (int k = 0; k < 7; k++) ok &= t.s.a[k] == b.r[8 + k]; su = t.s.sr & 0x2000; ok &= (su ? t.s.a[7] : t.s.osp) == b.r[16] && (su ? t.s.osp : t.s.a[7]) == b.r[15] && t.s.sr == b.r[17] && t.s.pc == b.r[18] - 4; for (auto& q : b.ram) ok &= (T::mem[q.first] << 8 | T::mem[q.first + 1]) == q.second;
+      if (!ok) { if (!fail++) { first = nm; char x[200]; snprintf(x, 200, " sr %04X want %04X pc %X want %X start sr %04X", t.s.sr, b.r[17], t.s.pc, b.r[18] - 4, a.r[17]); first += x; } } else if (t.cyc != (int)cyc) { if (!cf++ && first.empty()) first = nm + " cycles " + std::to_string(t.cyc) + " want " + std::to_string(cyc); }
+      for (auto& q : a.ram) T::mem[q.first] = T::mem[q.first + 1] = 0; for (auto& q : b.ram) T::mem[q.first] = T::mem[q.first + 1] = 0; }
+    if (fail || cf) { std::string b = v[f]; b = b.substr(b.rfind('/') + 1); printf("%-22s wrong %d timing %d of %d   %s\n", b.c_str(), fail, cf, run, first.c_str()); bad++; } } printf("%d of %d files clean\n", c - 1 - bad, c - 1); }

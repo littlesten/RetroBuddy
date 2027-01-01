@@ -1,0 +1,18 @@
+// ps1pad <core folder> <disc 1.cue> <list.m3u>: every button, both sticks, digital mode, memory card, disc swap, bad states
+#include "../src/core.h"
+#include "../src/detect.h"
+#include "../src/rewind.h"
+#include <cstring>
+int bad = 0; void ok(bool b, const char* n) { printf("%s %s\n", b ? "ok  " : "FAIL", n); bad += !b; }
+int main(int, char** v) {
+  std::string e; OutsidePaths w{v[1], "/tmp/ps1sys", "/tmp/ps1sys", "/tmp"}; { auto g = makeOutside(C_PS1, w, e); ok(g && g->loadFile(v[2], e), "loads"); for (int i = 0; i < 700; i++) g->runFrame(); u8* m = g->memory()[0].p + 0x100000; ok(m[0x20] == 1 && *(u32*)(m + 16) > 50, "disc program is running"); printf("     pad id %02X\n", m[1]); ok(m[1] == 0x73, "analogue pad seen"); for (int i = 0; i < 2000; i++) g->runFrame(); ok(m[1] == 0x73, "sticks still on after a while");
+  static const struct { int k, bit; const char* n; } T[] = {{K_SELECT, 0, "Select"}, {K_L3, 1, "L3"}, {K_R3, 2, "R3"}, {K_START, 3, "Start"}, {K_UP, 4, "Up"}, {K_RIGHT, 5, "Right"}, {K_DOWN, 6, "Down"}, {K_LEFT, 7, "Left"}, {K_L2, 8, "L2"}, {K_R2, 9, "R2"}, {K_L, 10, "L1"}, {K_R, 11, "R1"}, {K_Y, 12, "Triangle"}, {K_B, 13, "Circle"}, {K_A, 14, "Cross"}, {K_X, 15, "Square"}};
+  for (auto& t : T) { g->setKeys(1u << t.k); for (int i = 0; i < 6; i++) g->runFrame(); u16 b = ~(m[3] | m[4] << 8); ok(b == 1 << t.bit, t.n); } g->setKeys(0);
+  s16 s[4] = {-32767, 32767, 32767, -32767}; g->setSticks(s); for (int i = 0; i < 6; i++) g->runFrame(); printf("     right %d,%d left %d,%d\n", m[5], m[6], m[7], m[8]); ok(m[7] < 8 && m[8] > 247 && m[5] > 247 && m[6] < 8, "sticks reach full range"); s16 z[4] = {}; g->setSticks(z); for (int i = 0; i < 6; i++) g->runFrame(); ok(abs(m[7] - 128) < 3 && abs(m[5] - 128) < 3, "sticks centre");
+  CoreOptions o; o.analog = 0; g->setOptions(o); for (int i = 0; i < 10; i++) g->runFrame(); ok(m[1] == 0x41, "original pad when sticks are off");
+  auto c = g->saveData(); ok(c.size() == 131072, "memory card size"); c[5000] ^= 0x55; g->loadSave(c); ok(g->saveData() == c, "memory card loads back");
+  { Rewind rw; std::vector<u8> z(g->stateSize()); g->saveState(z.data()); size_t cap = std::min(g->stateSize(), g->stateUsed(z.data()) + (512 << 10)); rw.reset(cap, 300); std::vector<u32> seen; for (int k = 0; k < 40; k++) { for (int i = 0; i < 12; i++) g->runFrame(); g->saveState(z.data()); rw.push(z.data(), cap); seen.push_back(*(u32*)(m + 16)); } bool same = true; for (int k = 38; k >= 10; k--) { same &= rw.pop(z.data(), cap); g->loadState(z.data()); same &= *(u32*)(m + 16) == seen[k]; } ok(same, "rewind steps back exactly"); printf("     rewind memory for 8 seconds: %.1f MB\n", rw.memory() / 1e6); }
+  std::vector<u8> a(g->stateSize()), j; g->saveState(a.data()); size_t n = g->stateUsed(a.data()); j = a; srand(3); for (int r = 0; r < 40; r++) { j = a; for (int k = 0; k < 400; k++) j[8 + rand() % (n - 8)] = rand(); g->loadState(j.data()); g->runFrame(); } ok(true, "damaged states don't crash"); g->loadState(a.data()); for (int i = 0; i < 20; i++) g->runFrame(); u32 q = *(u32*)(m + 16); for (int i = 0; i < 20; i++) g->runFrame(); ok(*(u32*)(m + 16) > q, "still runs after a good state"); }
+  { auto g = makeOutside(C_PS1, w, e); ok(g && g->loadFile(v[3], e) && g->discs() == 2 && g->disc() == 0, "two discs seen"); for (int i = 0; i < 700; i++) g->runFrame(); u8* m = g->memory()[0].p + 0x100000; ok(m[0x20] == 1, "starts disc 1"); ok(g->setDisc(1) && g->disc() == 1, "swaps to disc 2"); for (int i = 0; i < 200; i++) g->runFrame(); g->reset(); for (int i = 0; i < 900; i++) g->runFrame(); ok(m[0x20] == 2, "disc 2 is really in"); }
+  printf(bad ? "%d failed\n" : "all passed\n", bad); return bad;
+}

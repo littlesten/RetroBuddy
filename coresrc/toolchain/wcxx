@@ -1,0 +1,5 @@
+#!/bin/bash
+case " $* " in *"/SPIRV/doc.cpp "*) set -- "$@" -O0 -fno-sanitize=undefined;; *"Core/Common/Image.cpp "*) set -- "$@" -fno-exceptions;; esac      # the optimiser never finishes the first; the second has to agree with the files that use it
+source /home/claude/next/fix.sh
+for i in "${!A[@]}"; do case "${A[$i]}" in -lVersion) A[$i]=-lversion;; esac; done
+case " $* " in *" -c "*) X="-fno-fast-math -Wno-everything -Wno-c++11-narrowing";; esac; exec python3 -m ziglang c++ -target x86_64-windows-gnu -L/home/claude/next/wlib -idirafter /home/claude/next/winc "${A[@]}" $X

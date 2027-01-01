@@ -1,0 +1,39 @@
+diff --git a/Common/Render/Text/draw_text_uwp.cpp b/Common/Render/Text/draw_text_uwp.cpp
+index a35b0ef..e7a43c1 100644
+--- a/Common/Render/Text/draw_text_uwp.cpp
++++ b/Common/Render/Text/draw_text_uwp.cpp
+@@ -11,7 +11,7 @@
+ #include "Common/StringUtils.h"
+ #include "Common/File/Path.h"
+ 
+-#if defined(_WIN32)
++#if defined(_WIN32) && PPSSPP_PLATFORM(UWP)
+ 
+ #include <string>
+ #include <cmath>
+diff --git a/Core/CMakeLists.txt b/Core/CMakeLists.txt
+index 55e2b70..5806cba 100644
+--- a/Core/CMakeLists.txt
++++ b/Core/CMakeLists.txt
+@@ -808,7 +808,7 @@ add_custom_target(GitVersion DEPENDS something_that_never_exists)
+ 
+ set(WIN_VERSION_CMD "")
+ if (WIN32)
+-	set(WIN_VERSION_CMD COMMAND ${CMAKE_SOURCE_DIR}/Windows/git-version-gen.cmd PPSSPPWindows)
++	set(WIN_VERSION_CMD COMMAND true)
+ endif()
+ 
+ # BYPRODUCTS tells Ninja that this writes git-version.cpp, so it checks the file again after the
+diff --git a/ext/libpng17/pngerror.c b/ext/libpng17/pngerror.c
+index 0b39ae4..31d6cf6 100644
+--- a/ext/libpng17/pngerror.c
++++ b/ext/libpng17/pngerror.c
+@@ -990,7 +990,7 @@ affirm_text(png_charp buffer, size_t bufsize,
+ 
+   pos = png_safecat(buffer, bufsize, pos, PNG_HEADER_VERSION_STRING);
+   pos = png_safecat(buffer, bufsize, pos,
+-     " translated " __DATE__ " " __TIME__);
++     " translated " "2026" " " "");
+ }
+ 
+ #define affirm_text(b, c, p)\

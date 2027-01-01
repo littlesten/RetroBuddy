@@ -1,0 +1,4 @@
+#!/bin/bash
+case " $* " in *"/SPIRV/doc.cpp "*) set -- "$@" -O0 -fno-sanitize=undefined;; *"Core/Common/Image.cpp "*) set -- "$@" -fno-exceptions;; esac      # the optimiser never finishes the first; the second has to agree with the files that use it
+source /home/claude/next/fix.sh
+case " $* " in *" -c "*) X="-fno-fast-math -Wno-everything";; esac; ZT=${ZT:-x86_64-linux-gnu.2.28}; exec python3 -m ziglang c++ -target ${ZT} -I/home/claude/cores/glinc -L/home/claude/cores/gllib "${A[@]}" $X

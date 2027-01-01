@@ -1,0 +1,2 @@
+# xlship.sh <folder>: puts the Linux Xbox core and the libraries it can't count on finding into a folder
+set -e; O=$1; mkdir -p $O; cp /home/claude/next/b-xl/xemu_libretro.so $O/; strip --strip-unneeded $O/xemu_libretro.so; patchelf --set-rpath '$ORIGIN/xemu-libs' $O/xemu_libretro.so; mkdir -p $O/xemu-libs; for l in libslirp.so.0 libepoxy.so.0 libsamplerate.so.0; do cp -L /usr/lib/x86_64-linux-gnu/$l $O/xemu-libs/; chmod 644 $O/xemu-libs/$l; done
