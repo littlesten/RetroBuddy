@@ -13,7 +13,7 @@
 #include <memory>
 #define APP_NAME "RetroBuddy"
 #ifndef APP_VERSION
-#define APP_VERSION "0.13.0"
+#define APP_VERSION "0.13.1"
 #endif
 
 // ---- per-console profile

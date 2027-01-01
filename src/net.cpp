@@ -12,7 +12,7 @@
 extern char** environ;
 #endif
 #ifndef APP_VERSION
-#define APP_VERSION "0.13.0"
+#define APP_VERSION "0.13.1"
 #endif
 std::string urlPart(const std::string& s) { std::string o; for (unsigned char c : s) { bool plain = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.' || c == '~'; if (plain) o += (char)c; else o += fmt("%%%02X", c); } return o; }
 NetReply fetch(const std::string& url, const fs::path& to, const std::atomic<bool>& stop, bool* noCurl, u64 most, int secs) {

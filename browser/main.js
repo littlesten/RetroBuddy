@@ -6,7 +6,8 @@ const E = process.env, PORT = +E.RB_PORT, TOKEN = E.RB_TOKEN || '', DOWN = E.RB_
 for (const k of ['RB_PORT', 'RB_TOKEN']) delete process.env[k];
 if (!PORT || !DOWN) app.exit(1);
 const COMING = path.join(DOWN, '.incoming');
-app.setPath('userData', E.RB_PROFILE); app.disableHardwareAcceleration(); app.commandLine.appendSwitch('disable-features', 'HardwareMediaKeyHandling,MediaSessionService'); app.commandLine.appendSwitch('autoplay-policy', 'user-gesture-required');
+app.setPath('userData', E.RB_PROFILE); app.disableHardwareAcceleration(); app.commandLine.appendSwitch('disable-features', 'HardwareMediaKeyHandling,MediaSessionService,IsolateOrigins,site-per-process,IsolateSandboxedIframes,OriginKeyedProcessesByDefault'); app.commandLine.appendSwitch('disable-site-isolation-trials');      // pages drawn this way can't pass clicks to a box with a process of its own, and captchas live in boxes like that
+ app.commandLine.appendSwitch('autoplay-policy', 'user-gesture-required');
 if (!app.requestSingleInstanceLock()) app.exit(3);
 const NEVER = new Set('.exe .msi .msix .bat .cmd .com .scr .pif .ps1 .vbs .vbe .js .jse .wsf .hta .lnk .url .reg .dll .sys .cpl .jar .sh .run .deb .rpm .appimage .flatpakref .desktop .apk .dmg .pkg .app'.split(' '));
 let sock, win, wc, full = true, showing = true, asleep = '', size = [1280, 700], zoom = 1, hold = false, nextId = 1, quitting = false; const items = new Map();
