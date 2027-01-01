@@ -4,42 +4,52 @@ std::string plain(const std::string& s);
 static std::string packed(const std::string& s) { std::string o; for (char c : s) o += c == '\n' ? std::string("\\n") : std::string(1, c == '\t' ? ' ' : c); return o; }
 static std::string unpacked(const std::string& s) { std::string o; for (size_t i = 0; i < s.size(); i++) if (s[i] == '\\' && i + 1 < s.size() && s[i + 1] == 'n') { o += '\n'; i++; } else o += s[i]; return o; }
 std::string App::infoKey(const Game& g) { std::string n = plain(stemOf(upath(g.path))); return std::string(CONSOLES[g.con].id) + "/" + (n.empty() ? stemOf(upath(g.path)) : n); }      // by name, so it survives the game being moved
-void App::loadInfo() { for (auto& l : readLines(data / "gameinfo.txt")) { auto f = split(l, '\t'); if (f.size() < 9) continue; GameInfo i; i.done = atoi(f[1].c_str()) & 7; i.ours = f[2] == "1"; i.official = f[3]; i.year = f[4]; i.dev = f[5]; i.genre = f[6]; i.wiki = f[7]; i.desc = unpacked(f[8]); info[f[0]] = i; } }
+void App::loadInfo() { for (auto& l : readLines(data / "gameinfo.txt")) { auto f = split(l, '\t'); if (f.size() < 9) continue; GameInfo i; i.done = atoi(f[1].c_str()) & 15; i.ours = f[2] == "1"; i.official = f[3]; i.year = f[4]; i.dev = f[5]; i.genre = f[6]; i.wiki = f[7]; i.desc = unpacked(f[8]); info[f[0]] = i; } }
 void App::saveInfo() { std::string o; for (auto& i : info) { auto& g = i.second; o += packed(i.first) + fmt("\t%d\t%d\t", g.done, g.ours) + packed(g.official) + "\t" + packed(g.year) + "\t" + packed(g.dev) + "\t" + packed(g.genre) + "\t" + packed(g.wiki) + "\t" + packed(g.desc) + "\n"; } if (!writeFile(data / "gameinfo.txt", o.data(), o.size())) toast("Couldn't save the game info. Is the disk full?"); }
 static bool canLook(const Game& g) { return g.present && consoleFolder(g.con); }
-int App::infoToDo() const { int n = 0; for (auto& g : games) if (canLook(g)) { auto i = info.find(infoKey(g)); n += i == info.end() || !i->second.gotDone(); } return n; }
+// A game that was looked up but has no picture gets its cover looked for again, unless there isn't one
+static int haveNow(const Game& g, const GameInfo& i) { bool lost = g.art.empty() && !i.official.empty() && i.official != "-" && !(i.done & 8); return lost ? i.done & ~2 : i.done; }
+int App::infoToDo() const { int n = 0; for (auto& g : games) if (canLook(g)) { auto i = info.find(infoKey(g)); n += i == info.end() || (haveNow(g, i->second) & 7) != 7; } return n; }
 ScrapeWant App::wantInfo(const Game& g) {
-  ScrapeWant w; w.key = infoKey(g); w.path = g.path; w.name = g.name; w.con = g.con; auto i = info.find(w.key); if (i != info.end()) { w.was = i->second; w.have = i->second.done; } w.cover = g.art.empty() || w.was.ours; w.coverTo = base / "art" / consoleFolder(g.con) / upath(stemOf(upath(g.path))); return w;
+  ScrapeWant w; w.key = infoKey(g); w.path = g.path; w.name = g.name; w.con = g.con; auto i = info.find(w.key); if (i != info.end()) { w.was = i->second; w.have = haveNow(g, i->second); } w.cover = g.art.empty() || w.was.ours; w.coverTo = base / "art" / consoleFolder(g.con) / upath(stemOf(upath(g.path))); return w;
+}
+void App::offerCovers() {      // games that have turned up in the folders since last time
+#ifdef RB_TEST
+  if (!SDL_getenv("RB_FRESH")) fresh = 0;
+#endif
+  if (!fresh) return; int n = fresh; fresh = 0; ask(fmt("%d new game%s", n, n == 1 ? "" : "s"), "Would you like to get covers and descriptions? This needs the internet, but no account.", {"Get them now", "Not now"}, [this](int k) { if (!k) startInfo(true, false); });
 }
 void App::askInfo() {
   int all = 0, n = infoToDo(); for (auto& g : games) all += canLook(g); if (!all) { message("No games yet", "Add some games first, then come back here."); return; }
-  std::string b = "This looks up each game by name and saves its cover, details and description, so they're there when you're offline. Pictures you chose yourself are kept. Game names are sent to Wikipedia, and to libretro and GitHub for covers. No account needed.";
+  std::string b = "This looks up each game by name and saves its cover, details and description, along with a logo for each console, so they're there when you're offline. Pictures you chose yourself are kept. Game names are sent to Wikipedia, and to libretro and GitHub for pictures. No account needed.";
+  int lg = (int)logosToDo().size(); if (!n && lg) { ask("Update game info", b, {fmt("Get %d console logo%s", lg, lg == 1 ? "" : "s"), fmt("Check all %d again", all), "Not now"}, [=](int k) { if (k < 2) startInfo(true, k == 1); }); return; }
   if (n) ask("Update game info", b, n < all ? std::vector<std::string>{fmt("Update %d game%s", n, n == 1 ? "" : "s"), fmt("Check all %d again", all), "Not now"} : std::vector<std::string>{fmt("Update %d game%s", n, n == 1 ? "" : "s"), "Not now"}, [=](int k) { if (k == 0) startInfo(true, false); if (k == 1 && n < all) startInfo(true, true); });
   else ask("Your game info is up to date", b, {"Close", fmt("Check all %d again", all)}, [=](int k) { if (k == 1) startInfo(true, true); });
 }
 void App::startInfo(bool all, bool again) {
-  std::vector<ScrapeWant> w; std::set<std::string> seen; for (auto& g : games) if (canLook(g)) { ScrapeWant q = wantInfo(g); if (again) { q.have = q.was.official == "-" || q.was.official.empty() ? 0 : 1; if (!q.cover) q.have |= 2; if (q.have & 1) q.chosen = q.was.official; } if (q.have == 7 || !seen.insert(q.key).second) continue; w.push_back(q); }
-  if (w.empty()) return; scrapeAll = all; gotCovers = gotWords = 0; unsure.clear(); scraper.start(std::move(w), data / "gameinfo"); ui.eat();
+  std::vector<ScrapeWant> w; std::set<std::string> seen; for (auto& g : games) if (canLook(g)) { ScrapeWant q = wantInfo(g); if (again) { q.have = q.was.official == "-" || q.was.official.empty() ? 0 : 1; if (!q.cover) q.have |= 2; if (q.have & 1) q.chosen = q.was.official; } if ((q.have & 7) == 7 || !seen.insert(q.key).second) continue; w.push_back(q); }
+  auto lg = logosToDo(); if (w.empty() && lg.empty()) return; scrapeAll = all; gotCovers = gotWords = 0; unsure.clear(); scraper.finish(); scraper.logos = lg; scraper.start(std::move(w), data / "gameinfo"); ui.eat();
 }
+void App::getLogo(int con) { auto f = consoleFolder((Console)con); if (!f) return; scrapeAll = true; gotCovers = gotWords = 0; unsure.clear(); scraper.finish(); scraper.logos = {{con, base / "art" / "consoles" / upath(std::string(f) + ".svg")}}; scraper.start({}, data / "gameinfo"); ui.eat(); }
 void App::oneInfo(const std::string& path, const std::string& chosen, const std::string& typed) {
-  for (auto& g : games) if (g.path == path && canLook(g)) { ScrapeWant w = wantInfo(g); w.have = 0; w.chosen = chosen; w.typed = typed; scrapeAll = false; gotCovers = gotWords = 0; scraper.start({w}, data / "gameinfo"); ui.eat(); return; }
+  for (auto& g : games) if (g.path == path && canLook(g)) { ScrapeWant w = wantInfo(g); w.have = 0; w.chosen = chosen; w.typed = typed; scrapeAll = false; gotCovers = gotWords = 0; scraper.finish(); scraper.logos.clear(); scraper.start({w}, data / "gameinfo"); ui.eat(); return; }
 }
 void App::stepInfo() {
   bool over = scraper.over || scraper.stop; if (over) scraper.finish(); ScrapeGot g; int n = 0; static ScrapeGot last; static bool any = false;
   while (scraper.take(g)) { n++; any = true; last = g; if (!g.choices.empty()) { unsure.push_back(g); continue; } GameInfo& was = info[g.want.key]; if (g.info.desc.empty() && !(g.info.done & 4)) { g.info.desc = was.desc; g.info.wiki = was.wiki; } was = g.info; gotCovers += g.cover; gotWords += g.desc; }
   if (n && (over || scraper.at % 10 == 0)) saveInfo(); if (!over) return;
-  saveInfo(); std::string trouble = scraper.problem(); bool stopped = scraper.stop && !scraper.over; if (gotCovers) { for (auto& a : arts) if (a.second) SDL_DestroyTexture(a.second); arts.clear(); } if (!ui.quit) scan(); ui.eat(); bool had = any; any = false; if (ui.quit) return;
+  saveInfo(); std::string trouble = scraper.problem(); bool stopped = scraper.stop && !scraper.over; int newLogos = scraper.gotLogos; if (newLogos) plates.clear(); if (gotCovers || newLogos) { for (auto& a : arts) if (a.second) SDL_DestroyTexture(a.second); arts.clear(); } if (!ui.quit) scan(); ui.eat(); bool had = any; any = false; if (ui.quit) return;
   if (!scrapeAll) {
     if (!unsure.empty()) { ScrapeGot q = unsure.back(); unsure.clear(); choose(q); return; } if (!trouble.empty()) { message("Not everything could be fetched", trouble); return; }
     if (had && !gotCovers && !gotWords) message("Nothing found for this game", "It may be homebrew, or listed under a different name. Choose Wrong game? to type its name, or add a picture of your own."); else if (had) toast("Game info updated"); return;
   }
-  std::string t = fmt("%d cover%s and %d description%s added", gotCovers, gotCovers == 1 ? "" : "s", gotWords, gotWords == 1 ? "" : "s"), b = trouble; if (!gotCovers && !gotWords) t = "Nothing new was added"; if (stopped) b = "You stopped before the end. What was found has been kept, and it'll carry on from there next time.";
+  std::string t = fmt("%d cover%s and %d description%s added", gotCovers, gotCovers == 1 ? "" : "s", gotWords, gotWords == 1 ? "" : "s"), b = trouble; if (!gotCovers && !gotWords) t = newLogos ? "" : "Nothing new was added"; std::string ls = newLogos ? fmt("%d console logo%s added", newLogos, newLogos == 1 ? "" : "s") : ""; if (t.empty()) t = ls; else if (newLogos) b = ls + "." + (b.empty() ? "" : " ") + b; if (stopped) b += std::string(b.empty() ? "" : " ") + "You stopped before the end. What was found has been kept, and it'll carry on from there next time.";
   if (!unsure.empty()) { int k = (int)unsure.size(); b += std::string(b.empty() ? "" : " ") + fmt("%d game%s could be more than one thing, so you'll need to pick.", k, k == 1 ? "" : "s"); ask(t, b, {k == 1 ? "Pick it now" : "Pick them now", "Later"}, [this](int k) { if (k == 0) nextUnsure(); else unsure.clear(); }); } else if (b.empty()) toast(t); else message(t, b);
 }
 // Goes through the unclear ones, then looks them all up together
 void App::nextUnsure() {
   size_t i = 0; while (i < unsure.size() && !unsure[i].want.chosen.empty()) i++;
-  if (i == unsure.size()) { std::vector<ScrapeWant> w; for (auto& u : unsure) if (u.want.chosen != "?") w.push_back(u.want); unsure.clear(); if (w.empty()) return; scrapeAll = true; gotCovers = gotWords = 0; scraper.start(std::move(w), data / "gameinfo"); ui.eat(); return; }
+  if (i == unsure.size()) { std::vector<ScrapeWant> w; for (auto& u : unsure) if (u.want.chosen != "?") w.push_back(u.want); unsure.clear(); if (w.empty()) return; scrapeAll = true; gotCovers = gotWords = 0; scraper.finish(); scraper.logos.clear(); scraper.start(std::move(w), data / "gameinfo"); ui.eat(); return; }
   auto o = unsure[i].choices; for (auto& s : o) s = ui.fit(F_BODY, 21, shortTitle(s), 520); o.push_back("None of these"); o.push_back("Decide later"); auto c = unsure[i].choices; ask(unsure[i].want.name, std::string(CONSOLES[unsure[i].want.con].name) + ". Which game is this?", o, [=](int k) { if (i >= unsure.size()) return; unsure[i].want.chosen = k < (int)c.size() ? c[k] : k == (int)c.size() ? "-" : "?"; nextUnsure(); });
 }
 void App::choose(const ScrapeGot& g) {

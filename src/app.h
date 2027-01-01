@@ -6,11 +6,14 @@
 #include "gamelog.h"
 #include "scrape.h"
 #include "update.h"
+#include "intake.h"
+#include "browser.h"
+#include <set>
 #include <functional>
 #include <memory>
 #define APP_NAME "RetroBuddy"
 #ifndef APP_VERSION
-#define APP_VERSION "0.12.0"
+#define APP_VERSION "0.13.0"
 #endif
 
 // ---- per-console profile
@@ -31,7 +34,7 @@ struct Game {      // one library entry
 struct SlotInfo { bool used = false; u64 when = 0; SDL_Texture* tex = nullptr; };
 std::vector<fs::path> discSet(const fs::path& p);     // a game's discs, first one first
 bool laterDisc(const fs::path& p, fs::path* first = nullptr);      // disc 2 and up of a game whose first disc is beside it
-enum Screen { S_LIBRARY, S_GAME, S_PAUSE, S_STATES, S_CHEATS, S_SEARCH, S_PROFILES, S_PROFILE, S_BUTTONS, S_SETTINGS, S_FOLDER, S_FIND, S_SETUP, S_SETUP2, S_INFO };
+enum Screen { S_LIBRARY, S_GAME, S_PAUSE, S_STATES, S_CHEATS, S_SEARCH, S_PROFILES, S_PROFILE, S_BUTTONS, S_SETTINGS, S_FOLDER, S_FIND, S_SETUP, S_SETUP2, S_INFO, S_BROWSER, S_DOWNLOADS };
 enum Tab { T_LIBRARY, T_FAVS, T_SETTINGS, T_N }; enum Pick { PICK_MAIN, PICK_EXTRA, PICK_INSTALL, PICK_ART };
 const char* consoleFolder(Console c);      // name of a console's folder inside roms, or null
 
@@ -44,6 +47,8 @@ struct App {
   std::map<std::string, GameInfo> info; Scraper scraper; bool scrapeAll = false; int gotCovers = 0, gotWords = 0; std::vector<ScrapeGot> unsure; std::string infoPath;
   static std::string infoKey(const Game& g); int infoToDo() const; void loadInfo(); void saveInfo(); void askInfo(); void startInfo(bool all, bool again); void oneInfo(const std::string& path, const std::string& chosen = "", const std::string& typed = ""); ScrapeWant wantInfo(const Game& g); void stepInfo(); void drawInfo(); void nextUnsure(); void choose(const ScrapeGot& g); void typeName(const std::string& path); void openInfo(int idx); void infoScreen();
   struct Find { std::string text; int key = 0, row = 0; bool list = false; std::vector<int> hits; } fnd; void openFind(); void findScreen(); void runFind();
+  // pictures on the front page
+  std::map<int, std::string> logos; void findLogos(); void setLogo(int con, const fs::path& pic); std::vector<std::pair<int, fs::path>> logosToDo() const; void getLogo(int con); std::map<std::string, bool> plates; bool needsPlate(const std::string& f); void consoleIcon(int con, Rect r, u32 back); void fitImage(SDL_Texture* t, Rect r, int alignX = 1); int fresh = 0; void offerCovers();      // logos: pictures the user chose for consoles; fresh: games that have just turned up
   // running game
   std::unique_ptr<Core> gb; int texW = 0, texH = 0; Game* cur = nullptr; int curIdx = -1; CheatEngine cheats; Rewind rew; size_t rewCap = 0; int rewEvery = 2; void startRewind(); std::vector<u8> scratch; SDL_AudioDeviceID aud = 0; SDL_Texture *tex = nullptr, *big = nullptr; int bigK = 0;
   int speed = SPEED_1X; bool ownCore = false, viewUsed = false, fastLock = false, rewinding = false, held[A_N] = {}, suppress[A_N] = {}, prevAct[A_N] = {}; double emuAcc = 0, rewPop = 0, playAcc = 0, sinceSave = 0, sinceAuto = 0, rewAcc = 0; int frames = 0;
@@ -56,12 +61,18 @@ struct App {
   std::vector<Screen> st{S_LIBRARY}; std::map<int, int> sel; std::map<int, float> scr; bool saving = true; int editCon = C_GB, bindAct = -1; float bindWait = 0; fs::path browse; std::vector<fs::path> dirs;
   SlotInfo slots[6]; std::string toastMsg; float toastT = 0;
   struct Dialog { std::string title, body; std::vector<std::string> opts; std::function<void(int)> cb; int sel = 0; }; std::vector<Dialog> dlg;
-  struct Keypad { bool on = false; std::string title, hint, text; int mode = 0, max = 0, sel = 0; std::function<void(const std::string&)> cb; } kp;
+  struct Keypad { bool on = false; std::string title, hint, text; int mode = 0, max = 0, sel = 0, page = 0; bool secret = false; std::function<void(const std::string&)> cb; } kp;
 
   // installing games: files are moved or copied a slice at a time so the screen keeps going
-  struct Set { std::vector<fs::path> files; Console con; u64 bytes = 0; };
-  struct Job { bool on = false, copy = false, cancel = false; std::vector<Set> sets; size_t set = 0, file = 0; std::vector<fs::path> made; std::vector<std::string> names; std::ifstream in; std::ofstream out; fs::path tmp; u64 done = 0, total = 0; int ok = 0, bios = 0, dup = 0, bad = 0; std::string why; } job;
-  void findInstall(const fs::path& from); void stepJob(); void drawJob(); void endSet(bool good, const std::string& why = ""); void finishJob();
+  using Set = GameSet;
+  struct Job { bool on = false, copy = false, cancel = false; std::vector<Set> sets; std::vector<fs::path> arcs; bool mine = false; size_t set = 0, file = 0; std::vector<fs::path> made; std::vector<std::string> names; std::ifstream in; std::ofstream out; fs::path tmp; u64 done = 0, total = 0; int ok = 0, bios = 0, dup = 0, bad = 0; std::string why; } job;
+  void findInstall(const fs::path& from); void unpackFrom(const std::vector<fs::path>& a, bool tidy); void stepJob(); void drawJob(); void endSet(bool good, const std::string& why = ""); void finishJob();
+  // the downloads folder and the browser
+  struct Download { int id = 0; std::string state, name; u64 got = 0, total = 0, g0 = 0; double t0 = 0, rate = 0; }; std::vector<Download> dls; Intake intake; std::map<std::string, char> dlSeen; std::set<std::string> lastTags; std::vector<std::pair<std::string, std::string>> dlFailed; bool dlAuto = false, dlTidy = true, dlTalk = true, needScan = false; int playMode = 1, dlWaiting = 0, dlStuck = 0; double watchD = 0;      // dlSeen: n not now, x couldn't be added, k added and kept. playMode, while a game is running: 0 download and install, 1 only download, 2 neither
+  std::vector<Arrival> arrivals(); void loadSeen(); void saveSeen(); int dlBusy() const; void addDownloads(std::vector<Arrival> v); void stepDownloads(double dt); void downloadsScreen(); bool sureQuit = false;
+  Browser web; BrowserKit kit; bool kitShow = false, webHeld = false, webShown = false, webAsleep = false, webLoading = false, webBack = false, webFwd = false; std::string webUrl, webTitle, webFail, webCursor; int webW = 0, webH = 0, webZoom = 100, webZ = 0, webTW = 0, webTH = 0; SDL_Texture* webTex = nullptr;
+  struct { bool on = false, all = false; std::string text; } addr; float ptX = -1, ptY = -1, ptShow = 0, ptMx = 0, ptMy = 0, ptLx = 0, ptLy = 0, fgX = 0, fgY = 0, scrX = 0, scrY = 0; int ptDown = 0, ptN = 1, finger = 0; double ptT = 0; bool kpGo = false;      // the pointer, and what's pressing it: 1 the mouse, 2 the controller. finger: 1 touching, 2 dragging the page
+  void openBrowser(); void browserScreen(); void webSaid(const std::vector<std::string>& q); void drawKit(); void typeAddress(); void drawWebKeys();
   // updates
   Updater upd; bool autoUpdate = false, upAsked = false, upShow = false, upOffered = false, upTried = false; float upWait = 0; std::string upLater; void checkUpdate(bool asked); void offerUpdate(); void stepUpdate(); void drawUpdate(); bool installedCopy(); bool startUpdate(const fs::path& installer, std::string& err); void quietSetup();
   // installer

@@ -134,9 +134,22 @@ bool Scraper::words(const ScrapeWant& w, GameInfo& i, bool& sure) {
   } sure = true; return false;
 }
 void Scraper::start(std::vector<ScrapeWant> w, const fs::path& d) {
-  finish(); std::error_code e; fs::create_directories(d, e); dir = d; todo = std::move(w); total = (int)todo.size(); at = 0; stop = false; over = false; out.clear(); trouble.clear(); current.clear(); failed.clear(); coverFails = coverFails2 = wikiFails = 0; noCurl = false; on = true; th = std::thread([this] { try { work(); } catch (const std::exception&) { say(trouble, "Something went wrong part-way. What was found has been kept."); } over = true; });
+  finish(); std::error_code e; fs::create_directories(d, e); dir = d; todo = std::move(w); total = (int)todo.size(); at = 0; stop = false; over = false; out.clear(); trouble.clear(); current.clear(); failed.clear(); coverFails = coverFails2 = wikiFails = 0; noCurl = false; gotLogos = 0; on = true; th = std::thread([this] { try { work(); } catch (const std::exception&) { say(trouble, "Something went wrong part-way. What was found has been kept."); } over = true; });
+}
+// The logos in the Carbon theme, on GitHub. A fixed version, so what's fetched never changes underneath us.
+static std::string logoUrl() {
+#ifdef RB_TEST
+  if (auto p = getenv("RB_LOGOS")) return p;
+#endif
+  return "https://raw.githubusercontent.com/fabricecaruso/es-theme-carbon/619342cb5992754c3a76a4baa0ffc434c7411013/art/logos/"; }
+void Scraper::getLogos() {
+  static const std::map<int, const char*> N{{C_GB, "gb"}, {C_GBC, "gbc"}, {C_GBA, "gba"}, {C_MD, "megadrive"}, {C_N64, "n64"}, {C_PS1, "psx"}, {C_PS2, "ps2"}, {C_GC, "gc"}, {C_XBOX, "xbox"}, {C_NDS, "nds"}, {C_PSP, "psp"}}; int bad = 0; std::error_code e; fs::path t = dir / "logo.svg";
+  for (auto& l : logos) { auto n = N.find(l.first); if (n == N.end()) continue; if (stop || noCurl) return; say(current, "Fetching the console logos"); NetReply r = get(logoUrl() + n->second + ".svg", t); int w, h; u32* p = r.ok() ? loadPicture(t, 64, w, h) : nullptr;
+    if (p) { delete[] p; bad = 0; fs::create_directories(l.second.parent_path(), e); fs::path part = l.second; part += ".tmp"; e.clear(); fs::copy_file(t, part, fs::copy_options::overwrite_existing, e); if (!e) fs::rename(part, l.second, e); if (!e) { gotLogos++; for (auto x : {".none", ".png", ".jpg", ".jpeg", ".bmp"}) { fs::path o = l.second; o.replace_extension(x); fs::remove(o, e); } } } else if (!stop && (++bad >= 2 || logos.size() == 1)) { say(trouble, "The console logos couldn't be fetched this time. Try again later."); break; }
+    fs::remove(t, e); }
 }
 void Scraper::work() {
+  getLogos(); if (noCurl && todo.empty()) say(trouble, "This needs a small program called curl, which comes with SteamOS and Windows 10 or later, but it isn't on this computer.");
   for (auto& w : todo) {
     if (stop) return; say(current, w.name); ScrapeGot g; g.want = w; g.info = w.was; g.info.done = w.have; std::vector<GameList*> l; bool haveLists = lists(w.con, l);
     if (noCurl) { say(trouble, "This needs a small program called curl, which comes with SteamOS and Windows 10 or later, but it isn't on this computer."); return; }
@@ -151,7 +164,7 @@ void Scraper::work() {
         for (auto* q : l) { std::vector<u32> c; if (crc && q->byCrc.count(crc)) c.push_back(crc); for (auto& r : q->recs) if (r.name == sure) c.push_back(r.crc); if (sure != "-" && !sure.empty()) { auto i = q->byTitle.find(joined(nameWords(sure))); if (i != q->byTitle.end()) for (int k : i->second) c.push_back(q->recs[k].crc); } for (u32 k : c) for (auto f : {std::make_pair(&q->year, &g.info.year), {&q->dev, &g.info.dev}, {&q->genre, &g.info.genre}}) { auto v = f.first->find(k); if (f.second->empty() && v != f.first->end()) *f.second = v->second; } } }
     }
     bool known = !g.info.official.empty() && g.info.official != "-", sure; if (stop) return;
-    if ((g.info.done & 1) && !(g.info.done & 2)) { if (!w.cover || !known) g.info.done |= 2; else { g.cover = cover(w, l, g.info.official, sure); if (g.cover) g.info.ours = true; if (g.cover || sure) g.info.done |= 2; } }
+    if ((g.info.done & 1) && !(g.info.done & 2)) { if (!w.cover || !known) g.info.done |= 2; else { g.cover = cover(w, l, g.info.official, sure); if (g.cover) g.info.ours = true; if (g.cover || sure) g.info.done |= g.cover ? 2 : 10; if (g.cover) g.info.done &= ~8; } }
     if (!stop && !(g.info.done & 4)) { g.info.desc.clear(); g.info.wiki.clear(); g.desc = words(w, g.info, sure); if (sure) g.info.done |= 4; }
     if (stop && !g.cover) return; { std::lock_guard<std::mutex> k(m); out.push_back(g); } at++;
     bool art = !(coverFails >= 2 && coverFails2 >= 3); if (!haveLists && l.empty() && LISTS.count(w.con) && !art && wikiFails >= 2) { say(trouble, "Couldn't connect. Check that you're online, then try again. It'll carry on from here."); return; } if (!art && trouble.empty()) say(trouble, "The covers site isn't answering, so some covers are still to come. Try again later and it'll carry on from here."); if (!haveLists && LISTS.count(w.con) && trouble.empty()) say(trouble, "The list of games couldn't be fetched, so some games are still to do. Try again later.");

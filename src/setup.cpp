@@ -123,9 +123,9 @@ bool App::doInstall(std::string& err) {
 void App::doUninstall(bool all) {
   Setup& s = setup; std::error_code e; removeShortcuts(s.root);
   if (portable(s.root)) for (auto n : LOOSE) fs::remove_all(s.root / n, e);
-  for (auto n : {"app", "app.old", "app.new"}) clear(s.root / n); if (fs::is_symlink(s.root / "retrobuddy", e)) fs::remove(s.root / "retrobuddy", e);
-  if (all) { fs::remove_all(s.root / "logs", e); fs::remove_all(s.root / "roms", e); fs::remove_all(s.root / "art", e); for (auto n : {"saves", "states", "cheats", "settings.ini", "library.txt", "gameinfo.txt", "gameinfo", "core", "discs", "layouts", "update"}) fs::remove_all(data / n, e); fs::remove(data, e); }
-  fs::remove(s.root / "art", e); fs::remove(s.root / "bios", e); fs::remove(s.root, e);      // only goes if it's empty
+  for (auto n : {"app", "app.old", "app.new", "browser"}) clear(s.root / n); fs::remove(data / "browser.log", e); if (fs::is_symlink(s.root / "retrobuddy", e)) fs::remove(s.root / "retrobuddy", e);
+  if (all) { fs::remove_all(s.root / "logs", e); fs::remove_all(s.root / "roms", e); fs::remove_all(s.root / "art", e); fs::remove_all(s.root / "downloads", e); for (auto n : {"downloads.txt", "saves", "states", "cheats", "settings.ini", "library.txt", "gameinfo.txt", "gameinfo", "core", "discs", "layouts", "update"}) fs::remove_all(data / n, e); fs::remove(data, e); }
+  fs::remove(s.root / "art", e); fs::remove(s.root / "bios", e); fs::remove(s.root / "downloads", e); fs::remove(s.root, e);      // only goes if it's empty
 }
 void App::setupScreen() {
   Setup& s = setup; auto quit = [this] { ui.quit = true; }; if (s.quiet) { quietSetup(); return; }

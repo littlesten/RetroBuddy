@@ -1,0 +1,88 @@
+// RetroBuddy's browser. Electron does the browsing with no window of its own: pages are sent to RetroBuddy as pictures, and
+// RetroBuddy sends back the pointer, keys and buttons. They talk over a connection that only this computer can reach.
+const { app, BrowserWindow, session, ipcMain } = require('electron');
+const net = require('net'), fs = require('fs'), path = require('path');
+const E = process.env, PORT = +E.RB_PORT, TOKEN = E.RB_TOKEN || '', DOWN = E.RB_DOWN, HOME = E.RB_HOME || 'https://www.google.com/';
+for (const k of ['RB_PORT', 'RB_TOKEN']) delete process.env[k];
+if (!PORT || !DOWN) app.exit(1);
+const COMING = path.join(DOWN, '.incoming');
+app.setPath('userData', E.RB_PROFILE); app.disableHardwareAcceleration(); app.commandLine.appendSwitch('disable-features', 'HardwareMediaKeyHandling,MediaSessionService'); app.commandLine.appendSwitch('autoplay-policy', 'user-gesture-required');
+if (!app.requestSingleInstanceLock()) app.exit(3);
+const NEVER = new Set('.exe .msi .msix .bat .cmd .com .scr .pif .ps1 .vbs .vbe .js .jse .wsf .hta .lnk .url .reg .dll .sys .cpl .jar .sh .run .deb .rpm .appimage .flatpakref .desktop .apk .dmg .pkg .app'.split(' '));
+let sock, win, wc, full = true, showing = true, asleep = '', size = [1280, 700], zoom = 1, hold = false, nextId = 1, quitting = false; const items = new Map();
+const esc = s => String(s).replace(/\\/g, '\\\\').replace(/\t/g, '\\t').replace(/\r/g, '').replace(/\n/g, '\\n'), un = s => s.replace(/\\(.)/g, (m, c) => c === 't' ? '\t' : c === 'n' ? '\n' : c);
+function send(type, buf) { if (!sock || sock.destroyed) return; const h = Buffer.alloc(5); h.write(type, 0, 'latin1'); h.writeUInt32LE(buf.length, 1); sock.write(h); sock.write(buf); }
+const say = (...a) => send('T', Buffer.from(a.map(esc).join('\t'), 'utf8'));
+const web = u => /^https?:\/\//i.test(u) || u === 'about:blank';
+function paint(dirty, image) {
+  if (!showing || asleep || !sock) return; const s = image.getSize(); if (sock.writableLength > 24e6) { full = true; setTimeout(() => wc && !wc.isDestroyed() && wc.invalidate(), 60); return; }
+  let r = full ? { x: 0, y: 0, width: s.width, height: s.height } : dirty; r = { x: Math.max(0, r.x), y: Math.max(0, r.y), width: r.width, height: r.height }; r.width = Math.min(r.width, s.width - r.x); r.height = Math.min(r.height, s.height - r.y); if (r.width <= 0 || r.height <= 0) return; full = false;
+  const b = image.getBitmap(), out = Buffer.allocUnsafe(24 + r.width * r.height * 4); [s.width, s.height, r.x, r.y, r.width, r.height].forEach((v, i) => out.writeUInt32LE(v, i * 4));
+  for (let y = 0; y < r.height; y++) { const o = ((r.y + y) * s.width + r.x) * 4; b.copy(out, 24 + y * r.width * 4, o, o + r.width * 4); } send('F', out);
+}
+const where = () => { if (!asleep && wc && !wc.isDestroyed()) say('at', wc.getURL(), wc.getTitle(), wc.isLoading() ? 1 : 0, wc.navigationHistory.canGoBack() ? 1 : 0, wc.navigationHistory.canGoForward() ? 1 : 0); };
+function go(t) {
+  t = t.trim(); if (!t) return; let u = t; if (!/^https?:\/\//i.test(t)) u = /^[^\s/]+\.[a-z]{2,}(:\d+)?([/?#].*)?$/i.test(t) || /^(localhost|\d+\.\d+\.\d+\.\d+)(:\d+)?([/?#].*)?$/i.test(t) ? 'https://' + t : 'https://www.google.com/search?q=' + encodeURIComponent(t);
+  wc.loadURL(u).catch(() => {});
+}
+// ---- downloads
+const tell = (id, d) => say('dl', id, d.state, d.name, d.item.getReceivedBytes(), d.item.getTotalBytes(), d.file || '');
+function freeName(name) { const x = path.extname(name), b = name.slice(0, name.length - x.length); let n = name; for (let k = 2; fs.existsSync(path.join(DOWN, n)) && k < 1000; k++) n = `${b} (${k})${x}`; return n; }
+function clean(n) { n = path.basename(n.replace(/\\/g, '/')).replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').replace(/^\.+/, '').replace(/[. ]+$/, ''); if (/^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(n)) n = '_' + n; while (Buffer.byteLength(n) > 180) { const x = path.extname(n).slice(0, 12); n = n.slice(0, n.length - x.length - 4) + x; } return n || 'download'; }
+function onDownload(ev, item) {
+  const name = clean(item.getFilename()); if (NEVER.has(path.extname(name).toLowerCase())) { ev.preventDefault(); say('blocked', name); return; }
+  const id = nextId++, tmp = path.join(COMING, id + '.part'), d = { item, name, state: 'on', tries: 0, user: false }; items.set(id, d); item.setSavePath(tmp); if (hold) { item.pause(); d.state = 'held'; } tell(id, d);
+  let last = 0; item.on('updated', (e, st) => {
+    if (d.state === 'done' || d.state === 'gone') return;
+    if (st === 'interrupted') { if (item.canResume() && d.tries < 30) { d.state = 'waiting'; d.tries++; clearTimeout(d.timer); d.timer = setTimeout(() => { if (d.state === 'waiting' && !hold) item.resume(); }, Math.min(30000, 1500 * d.tries)); } else d.state = 'stuck'; tell(id, d); return; }
+    if (!item.isPaused()) { if (d.state !== 'on') { d.state = 'on'; } const now = Date.now(); if (now - last > 400) { last = now; tell(id, d); } }
+  });
+  item.once('done', (e, st) => {
+    clearTimeout(d.timer); if (st === 'completed') { try { const n = freeName(name); fs.renameSync(tmp, path.join(DOWN, n)); d.file = n; d.state = 'done'; } catch (x) { d.state = 'failed'; } } else { d.state = st === 'cancelled' ? 'gone' : 'failed'; fs.rm(tmp, { force: true }, () => {}); } tell(id, d); if (quitting) return; items.delete(id);
+  });
+}
+function dl(id, what) {
+  const d = items.get(+id); if (!d) return; clearTimeout(d.timer); if (what === 'pause') { d.user = true; d.item.pause(); d.state = 'paused'; } if (what === 'resume') { d.user = false; d.tries = 0; if (!hold) { d.item.resume(); d.state = 'on'; } else d.state = 'held'; } if (what === 'cancel') { d.item.cancel(); return; } tell(+id, d);
+}
+function setHold(on) { if (hold === on) return; hold = on; for (const [id, d] of items) { if (d.user) continue; if (on) { clearTimeout(d.timer); d.item.pause(); d.state = 'held'; } else { d.item.resume(); d.state = 'on'; } tell(id, d); } }
+// ---- what RetroBuddy asks for
+const KEY = { Enter: 'Return', Left: 'Left', Right: 'Right', Up: 'Up', Down: 'Down', Backspace: 'Backspace', Delete: 'Delete', Tab: 'Tab', Home: 'Home', End: 'End', PageUp: 'PageUp', PageDown: 'PageDown', Escape: 'Escape' };
+function key(k, mods) { const m = mods ? mods.split(',') : []; const c = KEY[k] || k; wc.sendInputEvent({ type: 'rawKeyDown', keyCode: c, modifiers: m }); if (k === 'Enter') wc.sendInputEvent({ type: 'char', keyCode: '\r', modifiers: m }); wc.sendInputEvent({ type: 'keyUp', keyCode: c, modifiers: m }); }
+function visible() { if (showing && !asleep) { full = true; wc.startPainting(); wc.setFrameRate(30); wc.setAudioMuted(false); wc.invalidate(); } else { wc.stopPainting(); wc.setAudioMuted(true); } }
+function resize() { win.setContentSize(size[0], size[1]); wc.setZoomFactor(zoom); full = true; wc.invalidate(); }
+function command(a) {
+  const n = i => Math.round(+a[i]) || 0; switch (a[0]) {
+    case 'size': size = [Math.max(200, Math.min(4096, n(1))), Math.max(150, Math.min(4096, n(2)))]; zoom = Math.max(.5, Math.min(3, +a[3] || 1)); resize(); break;
+    case 'go': if (asleep) { asleep = ''; visible(); } go(a[1]); break; case 'home': go(HOME); break;
+    case 'back': if (wc.navigationHistory.canGoBack()) wc.navigationHistory.goBack(); break; case 'fwd': if (wc.navigationHistory.canGoForward()) wc.navigationHistory.goForward(); break; case 'reload': wc.reload(); break; case 'stop': wc.stop(); break;
+    case 'move': wc.sendInputEvent({ type: 'mouseMove', x: n(1), y: n(2), modifiers: a[3] === '1' ? ['leftButtonDown'] : [] }); break;
+    case 'down': case 'up': wc.focus(); wc.sendInputEvent({ type: a[0] === 'down' ? 'mouseDown' : 'mouseUp', x: n(1), y: n(2), button: 'left', clickCount: n(3) || 1 }); break;
+    case 'wheel': wc.sendInputEvent({ type: 'mouseWheel', x: n(1), y: n(2), deltaX: n(3), deltaY: n(4), canScroll: true, hasPreciseScrollingDeltas: true }); break;
+    case 'key': key(a[1], a[2]); break; case 'text': wc.insertText(a[1]).catch(() => {}); break; case 'edit': if (['copy', 'paste', 'cut', 'selectAll', 'undo'].includes(a[1])) wc[a[1]](); break;
+    case 'settext': wc.selectAll(); setTimeout(() => { if (a[1]) wc.insertText(a[1]).catch(() => {}); else wc.delete(); if (a[2] === '1') setTimeout(() => key('Enter'), 80); }, 30); break;
+    case 'show': showing = a[1] === '1'; visible(); break;
+    case 'sleep': if (a[1] === '1' && !asleep) { asleep = wc.getURL() || HOME; visible(); wc.loadURL('about:blank').catch(() => {}); } else if (a[1] !== '1' && asleep) { const u = asleep; asleep = ''; visible(); wc.loadURL(web(u) ? u : HOME).catch(() => {}); } break;
+    case 'dl': dl(a[1], a[2]); break; case 'hold': setHold(a[1] === '1'); break; case 'forget': session.fromPartition('persist:web').clearStorageData().then(() => session.fromPartition('persist:web').clearCache()).then(() => say('forgot')); break; case 'quit': bye(); break;
+  }
+}
+function bye() { if (quitting) return; quitting = true; for (const d of items.values()) try { d.item.cancel(); } catch (e) {} if (win && !win.isDestroyed()) win.destroy(); setTimeout(() => app.exit(0), 150); }
+app.on('window-all-closed', () => {});
+app.on('web-contents-created', (e, c) => {
+  c.on('will-navigate', ev => { if (!web(ev.url)) ev.preventDefault(); }); c.on('will-frame-navigate', ev => { if (!/^(https?|about|data|blob):/i.test(ev.url)) ev.preventDefault(); }); c.on('will-attach-webview', ev => ev.preventDefault());
+  // one page at a time: a link that wants a new tab opens here instead. Windows nobody asked for don't open.
+  let lastClick = 0; c.on('input-event', (ev, i) => { if (i.type === 'mouseUp' || i.type === 'mouseDown' || i.type === 'rawKeyDown') lastClick = Date.now(); }); c.setWindowOpenHandler(d => { if (d.disposition !== 'new-window' && Date.now() - lastClick < 1500 && /^https?:/i.test(d.url)) setImmediate(() => c.loadURL(d.url, { httpReferrer: d.referrer }).catch(() => {})); else say('popup'); return { action: 'deny' }; });
+});
+app.whenReady().then(() => {
+  fs.rmSync(COMING, { recursive: true, force: true }); fs.mkdirSync(COMING, { recursive: true });
+  const ses = session.fromPartition('persist:web'); ses.setPermissionRequestHandler((w, p, cb) => cb(false)); ses.setPermissionCheckHandler(() => false); ses.setDevicePermissionHandler(() => false); ses.on('will-download', onDownload); ses.setSpellCheckerEnabled(false);
+  ses.setUserAgent(ses.getUserAgent().replace(/ (Electron|retrobuddy-browser|RetroBuddy Browser|RetroBuddyBrowser)\/\S+/gi, ''));
+  win = new BrowserWindow({ show: false, width: size[0], height: size[1], useContentSize: true, frame: false, skipTaskbar: true, focusable: false, title: 'RetroBuddy Browser', webPreferences: { offscreen: true, session: ses, sandbox: true, contextIsolation: true, nodeIntegration: false, nodeIntegrationInSubFrames: true, webviewTag: false, spellcheck: false, disableDialogs: true, backgroundThrottling: false, preload: path.join(__dirname, 'preload.js') } });
+  wc = win.webContents; wc.setFrameRate(30); wc.on('paint', (e, dirty, image) => paint(dirty, image));
+  for (const ev of ['did-start-loading', 'did-stop-loading', 'did-navigate', 'did-navigate-in-page', 'page-title-updated']) wc.on(ev, () => setImmediate(where)); const again = () => { for (const t of [20, 250]) setTimeout(() => { if (wc && !wc.isDestroyed() && showing && !asleep) { full = true; wc.invalidate(); } }, t); }; wc.on('did-stop-loading', again); ses.on('will-download', again);      // a link that turns out to be a download leaves a blank page until it's drawn again
+  wc.on('did-finish-load', () => wc.setZoomFactor(zoom)); wc.on('did-navigate', () => wc.setZoomFactor(zoom));
+  wc.on('did-fail-load', (e, code, text, url, main) => { if (main && code !== -3) say('fail', url, text || code); }); wc.on('will-prevent-unload', ev => ev.preventDefault()); wc.on('cursor-changed', (e, t) => say('cursor', t)); wc.on('render-process-gone', (e, d) => { say('crash', d.reason); });
+  ipcMain.on('box', (e, b) => { if (b && typeof b.value === 'string') say('box', String(b.kind).slice(0, 12), b.value.slice(0, 2000)); });
+  sock = net.connect(PORT, '127.0.0.1', () => { sock.setNoDelay(true); sock.write(TOKEN + '\n'); say('ready', process.versions.electron); });
+  let buf = ''; sock.setEncoding('utf8'); sock.on('data', s => { buf += s; let i; while ((i = buf.indexOf('\n')) >= 0) { const l = buf.slice(0, i); buf = buf.slice(i + 1); try { command(l.split('\t').map(un)); } catch (x) { } } });
+  sock.on('close', bye); sock.on('error', bye);      // RetroBuddy has gone, so there's nobody to show pages to
+});

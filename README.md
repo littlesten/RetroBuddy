@@ -1,4 +1,4 @@
-# RetroBuddy 0.12.0
+# RetroBuddy 0.13.0
 Game Boy, Game Boy Color, Game Boy Advance, Mega Drive, PlayStation, Nintendo 64, PlayStation 2, GameCube, Xbox, Nintendo DS and PSP emulator for Steam Deck (Linux) and Windows 10/11. Only PlayStation 2 and Xbox need BIOS files.
 
 ## Steam Deck
@@ -48,7 +48,7 @@ A PNG or JPG with the same name as a game is used automatically. Put it beside t
 - There's no online or local wireless play.
 
 ## PSP
-- No BIOS needed. Works with .iso, .cso, .chd and .pbp files. Zipped games need extracting first.
+- No BIOS needed. Works with .iso, .cso, .chd and .pbp files. Packed games are unpacked when you add them with Install games or the downloads folder.
 - Homebrew: keep each program in its own folder inside `roms/PSP`, with its EBOOT.PBP in it. The folder's name is shown.
 - Controls match the PSP: L1 and R1 are L and R, and the left stick is the analogue nub. R2 is fast-forward (hold).
 - 3D detail: Original, 2x (standard) or 4x, from the next time you start a game. Try Original if a game slows down.
@@ -83,7 +83,7 @@ A PNG or JPG with the same name as a game is used automatically. Put it beside t
 
 ## PlayStation 2
 - Needs a BIOS from your own console. See BIOS files. One is enough for every game.
-- Works with .iso, .chd, .cso, .zso, and .cue with .bin files. Zipped discs need extracting first.
+- Works with .iso, .chd, .cso, .zso, and .cue with .bin files. Packed discs are unpacked when you add them with Install games or the downloads folder.
 - Each game has its own 8 MB memory card, already formatted. It's named after the game file, so renaming the file starts a new card.
 - Controls match the PlayStation controller. Extras: the back buttons, or hold View and press R1 (fast-forward on or off), R2 (quick save), L2 (quick load) or Menu (pause).
 - PlayStation 2 settings has 3D detail (Original, 2x or 4x, from the next time you start a game) and Disc speed. Stay on Original if a game slows down: this console asks a lot of a Steam Deck.
@@ -116,13 +116,24 @@ On every console: L4 pause menu, R4 fast-forward on or off, L5 rewind (hold, whe
 Steam doesn't pass these on until you choose RetroBuddy's layout, once: in Gaming Mode, select RetroBuddy, choose the controller icon, then the current layout, then Templates, then RetroBuddy, then Apply. If it isn't listed, restart Steam.
 Without the layout, set the back buttons yourself in Steam to the keys F6 (pause menu), F7 (fast-forward), F9 (rewind) and F10 (quick save).
 
+## Downloads and the browser
+Browser (R3, or F4) opens a browser inside RetroBuddy, starting on Google. The first time, it fetches the browser part from GitHub: about 125 MB on the Steam Deck and 160 MB on Windows.
+- Controller: right stick moves the pointer, R2 or A clicks, left stick scrolls, B goes back, X types an address or search, Y reloads, View is the home page, L1 and R1 zoom, Menu shows downloads and L2 returns to the library. Choose a text box and a keyboard appears. The touchscreen, mouse and keyboard work too.
+- What you download goes into the `downloads` folder inside RetroBuddy. You can put games there yourself as well.
+- .zip, .7z and .rar files are unpacked, including ones split into parts, then each game goes into its console's folder. Files with a password can't be opened.
+- Programs aren't downloaded, and nothing that is downloaded is ever run. Pages can't use your camera, microphone, location or files.
+- Settings, Downloads: install automatically or be asked first; what happens while you play (download and install, download only, or pause everything); whether the original is deleted once it's installed; messages while playing; clear history; remove the browser.
+- Downloads that haven't finished when you close RetroBuddy have to be started again.
+- Only download games you're allowed to have, such as homebrew that its maker shares.
+- The browser part is Electron, which is built on Chromium. It only gets security fixes through new versions of RetroBuddy, so keep RetroBuddy up to date, and avoid signing in to important accounts in it.
+
 ## Covers, details and descriptions
 Settings, then Update game info, finds the cover, year, developer, genre and description for every game. No account or key needed. Details (Menu / F1) shows them for one game, where you can also update just that game or correct a wrong match.
 - Everything is saved, so it works offline afterwards. Pictures you chose yourself are never replaced.
 - Games are recognised by their contents, then by file name. If a name could mean several games, you're asked to pick. Homebrew often isn't listed.
-- Game names are sent to Wikipedia, and to libretro and GitHub for covers. Nothing is sent unless you choose it.
+- Game names are sent to Wikipedia, and to libretro and GitHub for pictures. Nothing is sent unless you choose it.
 - Wikipedia limits how much can be fetched an hour. If a big library reaches that, run it again later and it carries on.
-- Credits: game lists from the libretro database (CC BY-SA 4.0), covers from the libretro thumbnails project (artwork belongs to its publishers), descriptions from Wikipedia (CC BY-SA 4.0, shortened; each names its article).
+- Credits: game lists from the libretro database (CC BY-SA 4.0), covers from the libretro thumbnails project (artwork belongs to its publishers), descriptions from Wikipedia (CC BY-SA 4.0, shortened; each names its article), console logos from the Carbon theme for EmulationStation by Rookervik and others (Creative Commons, non-commercial; the logos are trademarks of their owners). RetroBuddy does not come with any covers or logos: your copy fetches them when you choose Update game info. Logos are drawn with NanoSVG (zlib licence).
 
 ## Controls (change them under Settings, for each console)
 | | Game Boy / Color | Game Boy Advance | Mega Drive | Keyboard |
@@ -148,6 +159,20 @@ A `.sav` from another emulator is picked up if it sits beside the game with the 
 Each game keeps a log in the `logs` folder next to `roms`, in a folder for the console and then the game: `logs/PlayStation/Game name/logs.txt`. New sessions are added to the end, and old entries are removed once the file passes 512 KB.
 It records the version, settings and core used, messages and errors, slow running, and when the picture goes blank or stops changing. With RetroBuddy's own PlayStation core it also records what the game was doing at that moment, and each time you open the pause menu.
 The log stays on your device. It contains the game's file name, but not your saves or account details.
+
+## What changed in 0.13.0
+- A browser inside RetroBuddy that works with a controller, for Gaming Mode.
+- A downloads folder that RetroBuddy watches. Games are unpacked, sorted and added, by themselves if you like, even while you play.
+- Install games opens .7z and .rar files, and zipped disc games.
+- Everything in 0.12.1, which wasn't released on its own.
+
+## What changed in 0.12.1
+- Update game info fetches each console's logo for its tile in the library. In a console's settings, Logo picture lets you use a picture of your own, or go back to the plain name.
+- Fixed: Update game info skipped a game's cover if the game had been looked up before but its picture was missing.
+- Front page tiles and Continue show covers, with the last screen you saw beside Continue.
+- A black screen is no longer used as a game's picture. The last proper one is kept.
+- When new games turn up in your folders, RetroBuddy offers to get their covers.
+- Each console has its own small drawing.
 
 ## What changed in 0.12.0
 - RetroBuddy can update itself: a check when it opens, a Check for updates button, and a switch to install updates automatically.
@@ -235,7 +260,7 @@ The log stays on your device. It contains the game's file name, but not your sav
 - Accuracy tests are in `tests/`.
 
 ## Licences
-PlayStation games are run by Beetle PSX, Nintendo 64 games by Mupen64Plus-Next, GameCube games by Dolphin, PlayStation 2 games by LRPS2 and Xbox games by xemu: open-source cores under the GNU General Public License (version 2, or later for some; version 3 for LRPS2), kept as their own files in the `cores` folder. RetroBuddy's source is in RetroBuddy-Source.zip and shared under version 2 or any later version. `coresrc` there has the full source of the first two. The last three are too big to include, so it has the exact version, where to download it, and the changes made. RetroBuddy's own PlayStation core reads .chd discs with libchdr (BSD), which includes LZMA (public domain), Zstandard (BSD) and dr_flac (public domain). The built-in PlayStation BIOS replacement is OpenBIOS (MIT). The texts are in `licenses`. If you pass RetroBuddy on, pass on the source too, or say where to get it.
+PlayStation games are run by Beetle PSX, Nintendo 64 games by Mupen64Plus-Next, GameCube games by Dolphin, PlayStation 2 games by LRPS2 and Xbox games by xemu: open-source cores under the GNU General Public License (version 2, or later for some; version 3 for LRPS2), kept as their own files in the `cores` folder. RetroBuddy's source is in RetroBuddy-Source.zip and shared under version 2 or any later version. `coresrc` there has the full source of the first two. The last three are too big to include, so it has the exact version, where to download it, and the changes made. RetroBuddy's own PlayStation core reads .chd discs with libchdr (BSD), which includes LZMA (public domain), Zstandard (BSD) and dr_flac (public domain). The built-in PlayStation BIOS replacement is OpenBIOS (MIT). Archives are opened with libarchive (BSD), XZ Utils (liblzma, 0BSD) and zlib. The browser part, fetched only if you ask for it, is Electron (MIT) with Chromium (BSD and others); its licences come with it. The texts are in `licenses`. If you pass RetroBuddy on, pass on the source too, or say where to get it.
 
 ## Building
 `pip install ziglang`, get the SDL2 2.30 mingw development package and a Linux libSDL2, set SDL_WIN and SDL_LINUX, then `./build.sh linux` or `./build.sh windows`. `installer/make.sh` wraps the Linux build into the installer.

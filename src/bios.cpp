@@ -1,4 +1,5 @@
 #include "bios.h"
+#include <mutex>
 #include "detect.h"
 #include "miniz.h"
 #include <cstring>
@@ -22,7 +23,7 @@ static bool isPart(const fs::path& p) { std::string x = extOf(p); for (auto k : 
 static bool fetch(const Bios& b, const std::string& inZip, std::vector<u8>& out) {
   if (b.inZip.empty()) return readFile(b.file, out, 9 << 20); std::vector<u8> z; if (!readFile(b.file, z, 64 << 20)) return false; mz_zip_archive a{}; if (!mz_zip_reader_init_mem(&a, z.data(), z.size(), 0)) return false; size_t n = 0; void* p = mz_zip_reader_extract_file_to_heap(&a, inZip.c_str(), &n, 0); if (p) { out.assign((u8*)p, (u8*)p + n); mz_free(p); } mz_zip_reader_end(&a); return p != nullptr;
 }
-static std::vector<Bios> look(const fs::path& p) {      // remembers what it has seen, as folders are looked through often
+static std::vector<Bios> look(const fs::path& p) { static std::recursive_mutex lock; std::lock_guard<std::recursive_mutex> hold(lock);      // remembers what it has seen, as folders are looked through often
   std::error_code e; u64 n = fs::file_size(p, e); if (e) return {}; const bool zip = extOf(p) == ".zip"; if (zip ? n > (40u << 20) : !rightSize(n)) return {};
   static std::map<std::string, std::vector<Bios>> seen; std::string key = pstr(p) + fmt("|%llu|%lld", (unsigned long long)n, (long long)fs::last_write_time(p, e).time_since_epoch().count()); auto s = seen.find(key); if (s != seen.end()) return s->second;
   std::vector<Bios> r; std::vector<u8> d; Bios b; b.file = p;

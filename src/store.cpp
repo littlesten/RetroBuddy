@@ -34,16 +34,18 @@ Profile::Profile(int con) {
   std::copy(con == C_GBA ? G : con == C_MD ? M : p, (con == C_GBA ? G : con == C_MD ? M : p) + A_L2, pad); std::copy(k, k + A_L2, key);
 }
 static struct { const char* id; int Profile::*m; int lo, hi; } PF[] = {{"size", &Profile::size, 0, 2}, {"smooth", &Profile::smooth, 0, 1}, {"look", &Profile::look, 0, 4}, {"hurry", &Profile::hurry, 0, 1}, {"fast", &Profile::fast, 4, SPEED_N - 1}, {"slow", &Profile::slow, 0, 2}, {"volume", &Profile::volume, 0, 10}, {"rewind", &Profile::rewind, 0, 4}, {"resume", &Profile::resume, 0, 1}, {"region", &Profile::region, 0, 3}, {"sharp", &Profile::sharp, 0, 2}, {"bios", &Profile::bios, 0, 1}, {"analog", &Profile::analog, 0, 1}, {"quick", &Profile::quick, 0, 1}, {"own", &Profile::own, 0, 1}, {"screens", &Profile::screens, 0, 2}};
-static std::string prettyName(const fs::path& p) {     // "Some_Game (Europe) [!]" -> "Some Game"
+std::string prettyName(const fs::path& p) {     // "Some_Game (Europe) [!]" -> "Some Game"
   std::string s = stemOf(p), o; int d = 0; if (lower(s) == "eboot" && p.has_parent_path() && lower(pstr(p.parent_path().filename())) != "psp" && lower(pstr(p.parent_path().filename())) != "roms") s = pstr(p.parent_path().filename());      /* PSP programs are all called this, inside a folder with their name */ for (char c : s) { if (c == '(' || c == '[') d++; if (!d) o += c == '_' ? ' ' : c; if ((c == ')' || c == ']') && d) d--; }
   while (!o.empty() && o.back() == ' ') o.pop_back(); return o.empty() ? s : o;
 }
+bool onSteamDeck();
 void App::loadConfig() {
+  if (onSteamDeck()) webZoom = 120;      // its screen is small
   for (int c = 1; c < C_COUNT; c++) prof[c] = Profile(c); int con = 0; bool haveMain = false;
   for (auto& l : readLines(data / "settings.ini")) {
     if (l[0] == '[') { con = 0; for (int c = 1; c < C_COUNT; c++) if (l == std::string("[") + CONSOLES[c].id + "]") con = c; continue; }
     size_t e = l.find('='); if (e == l.npos) continue; std::string k = l.substr(0, e), v = l.substr(e + 1); int n = atoi(v.c_str());
-    if (!con) { if (k == "folder") folders.push_back(v); else if (k == "mainfolder") { mainDir = v; haveMain = true; } else if (k == "labels") ui.labels = std::max(0, std::min(2, n)); else if (k == "decknote") deckNote = n; else if (k == "sortroms") sortRoms = n; else if (k == "autoupdate") autoUpdate = n; else if (k == "updatelater") upLater = v; else if (k == "fullscreen") fullscreen = n; else if (k == "order") sortBy = std::max(0, std::min(2, n)); continue; }
+    if (!con) { if (k == "folder") folders.push_back(v); else if (k == "mainfolder") { mainDir = v; haveMain = true; } else if (k == "labels") ui.labels = std::max(0, std::min(2, n)); else if (k == "decknote") deckNote = n; else if (k == "sortroms") sortRoms = n; else if (k == "autoupdate") autoUpdate = n; else if (k == "updatelater") upLater = v; else if (k == "autoinstall") dlAuto = n; else if (k == "whileplaying") playMode = std::max(0, std::min(2, n)); else if (k == "tidydownloads") dlTidy = n; else if (k == "playmessages") dlTalk = n; else if (k == "webzoom") webZoom = std::max(50, std::min(200, n)); else if (k == "fullscreen") fullscreen = n; else if (k == "order") sortBy = std::max(0, std::min(2, n)); continue; }
     for (auto& f : PF) if (k == f.id) prof[con].*f.m = std::max(f.lo, std::min(f.hi, n));
     for (int a = 0; a < A_N; a++) { if (k == std::string("pad.") + ACT_IDS[a] && n >= -1 && n < B_N) prof[con].pad[a] = n; if (k == std::string("key.") + ACT_IDS[a] && n >= 0 && n < SDL_NUM_SCANCODES) prof[con].key[a] = n; }
   }
@@ -54,7 +56,7 @@ void App::loadConfig() {
   }
 }
 void App::saveConfig() {
-  std::string o = fmt("fullscreen=%d\norder=%d\nlabels=%d\ndecknote=%d\nsortroms=%d\nautoupdate=%d\n", fullscreen, sortBy, ui.labels, deckNote, sortRoms, autoUpdate) + (upLater.empty() ? "" : "updatelater=" + upLater + "\n") + "mainfolder=" + mainDir + "\n"; for (auto& f : folders) o += "folder=" + f + "\n";
+  std::string o = fmt("fullscreen=%d\norder=%d\nlabels=%d\ndecknote=%d\nsortroms=%d\nautoupdate=%d\n", fullscreen, sortBy, ui.labels, deckNote, sortRoms, autoUpdate) + fmt("autoinstall=%d\nwhileplaying=%d\ntidydownloads=%d\nplaymessages=%d\nwebzoom=%d\n", dlAuto, playMode, dlTidy, dlTalk, webZoom) + (upLater.empty() ? "" : "updatelater=" + upLater + "\n") + "mainfolder=" + mainDir + "\n"; for (auto& f : folders) o += "folder=" + f + "\n";
   for (int c = 1; c < C_COUNT; c++) if (CONSOLES[c].playable) {
     o += std::string("[") + CONSOLES[c].id + "]\n"; for (auto& f : PF) o += fmt("%s=%d\n", f.id, prof[c].*f.m);
     for (int a = 0; a < A_N; a++) o += fmt("pad.%s=%d\nkey.%s=%d\n", ACT_IDS[a], prof[c].pad[a], ACT_IDS[a], prof[c].key[a]);
@@ -85,7 +87,7 @@ void App::matchArt(const std::vector<fs::path>& pics) {
 void App::setArt(const std::string& game, const fs::path& pic) {
   std::error_code ec; const Game* g = nullptr; for (auto& q : games) if (q.path == game) g = &q; if (!g || !consoleFolder(g->con)) return; fs::path dir = base / "art" / consoleFolder(g->con); std::string n = stemOf(upath(game)); fs::create_directories(dir, ec);
   fs::path to = dir / upath(n + (extOf(pic).empty() ? ".png" : extOf(pic))); if (!pic.empty() && fs::equivalent(pic, to, ec)) return; if (!pic.empty()) { fs::path t = to; t += ".tmp"; ec.clear(); fs::copy_file(pic, t, fs::copy_options::overwrite_existing, ec); if (ec) { toast("That picture couldn't be copied"); return; } for (auto e : {".png", ".jpg", ".jpeg", ".bmp"}) fs::remove(dir / upath(n + e), ec); fs::rename(t, to, ec); } else for (auto e : {".png", ".jpg", ".jpeg", ".bmp"}) fs::remove(dir / upath(n + e), ec);
-  auto i = info.find(infoKey(*g)); if (i != info.end() && i->second.ours) { i->second.ours = false; saveInfo(); }      // from here on the cover is the user's choice
+  auto i = info.find(infoKey(*g)); if (i != info.end()) { i->second.ours = false; if (pic.empty()) i->second.done |= 8; saveInfo(); }      // from here on the cover is the user's choice
   for (auto& a : arts) if (a.second) SDL_DestroyTexture(a.second); arts.clear(); scan();
 }
 // Tidies loose files in the app's own roms folder into one folder per console. Folders the user picked elsewhere are never touched,
@@ -134,13 +136,26 @@ void App::scan() {
     std::string s = pstr(p); if (s.find('\t') != s.npos || s.find('\n') != s.npos || std::binary_search(hide.begin(), hide.end(), s)) continue; std::error_code ec; u64 sz = fs::file_size(p, ec); long long mt = (long long)fs::last_write_time(p, ec).time_since_epoch().count();
     auto f = idx.find(s); if (f != idx.end() && games[f->second].size == sz && games[f->second].mtime == mt && games[f->second].con != C_DISC) { games[f->second].present = true; continue; }
     Detected d = detectFile(p); if (d.console == C_NONE) { if (looksLikeGame(p)) skipped.push_back(pstr(p.filename())); continue; }
-    if (f == idx.end()) { games.push_back({}); idx[s] = games.size() - 1; f = idx.find(s); }
-    Game& g = games[f->second]; g.path = s; g.name = prettyName(p); g.title = d.title; for (char& c : g.title) if (c == '\t') c = ' '; g.con = d.console; g.size = sz; g.mtime = mt; g.present = true;
+    bool isNew = false; if (f == idx.end()) { games.push_back({}); idx[s] = games.size() - 1; f = idx.find(s); isNew = true; }
+    Game& g = games[f->second]; g.path = s; g.name = prettyName(p); g.title = d.title; for (char& c : g.title) if (c == '\t') c = ' '; g.con = d.console; g.size = sz; g.mtime = mt; g.present = true; if (isNew && consoleFolder(g.con) && !info.count(infoKey(g))) fresh++;
   }
   cur = nullptr; if (!keep.empty()) for (size_t i = 0; i < games.size(); i++) if (games[i].path == keep) { cur = &games[i]; curIdx = (int)i; }
   matchArt(pics); std::map<std::string, int> same; for (auto& g : games) if (g.present) { g.name = prettyName(upath(g.path)); same[fmt("%d/", g.con) + lower(g.name)]++; }
   for (auto& g : games) if (g.present && same[fmt("%d/", g.con) + lower(prettyName(upath(g.path)))] > 1) g.name = stemOf(upath(g.path));      // two versions of a game: show the full names
-  saveLib(); buildView();
+  findLogos(); saveLib(); buildView();
+}
+// Logos for the front page: art/consoles/PlayStation.png and so on
+void App::findLogos() { logos.clear(); std::error_code e; for (int c = 1; c < C_COUNT; c++) if (auto f = consoleFolder((Console)c)) for (auto x : {".png", ".jpg", ".jpeg", ".bmp", ".svg"}) { fs::path p = base / "art" / "consoles" / upath(std::string(f) + x); if (fs::is_regular_file(p, e)) { logos[c] = pstr(p); break; } } }
+void App::setLogo(int con, const fs::path& pic) {
+  auto f = consoleFolder((Console)con); if (!f) return; std::error_code e; fs::path dir = base / "art" / "consoles", off = dir / upath(std::string(f) + ".none"), to = dir / upath(std::string(f) + extOf(pic)); if (!pic.empty() && fs::equivalent(pic, to, e)) return; fs::create_directories(dir, e);
+  if (!pic.empty()) { fs::path t = to; t += ".tmp"; e.clear(); fs::copy_file(pic, t, fs::copy_options::overwrite_existing, e); if (e) { toast("That picture couldn't be copied"); return; } fs::remove(off, e); for (auto x : {".png", ".jpg", ".jpeg", ".bmp", ".svg"}) fs::remove(dir / upath(std::string(f) + x), e); fs::rename(t, to, e); } else { for (auto x : {".png", ".jpg", ".jpeg", ".bmp", ".svg"}) fs::remove(dir / upath(std::string(f) + x), e); std::ofstream(off) << "No logo for this console, as chosen in Settings\n"; }
+  for (auto& a : arts) if (a.second) SDL_DestroyTexture(a.second); arts.clear(); plates.clear(); findLogos();
+}
+// Consoles with games but no logo yet, leaving out any the user took away
+std::vector<std::pair<int, fs::path>> App::logosToDo() const { std::vector<std::pair<int, fs::path>> o; std::set<int> c; std::error_code e; for (auto& g : games) if (g.present && CONSOLES[g.con].playable) c.insert(g.con); for (int k : c) if (auto f = consoleFolder((Console)k)) { fs::path p = base / "art" / "consoles"; if (!logos.count(k) && !fs::exists(p / upath(std::string(f) + ".none"), e)) o.push_back({k, p / upath(std::string(f) + ".svg")}); } return o; }
+// Dark logos with see-through backgrounds get a light plate behind them, so they can be read on any tile
+bool App::needsPlate(const std::string& f) {
+  auto i = plates.find(f); if (i != plates.end()) return i->second; extern u32* loadPicture(const fs::path&, int, int&, int&); int w, h; bool r = false; if (u32* p = loadPicture(upath(f), 96, w, h)) { double a = 0, l = 0; for (int k = 0; k < w * h; k++) { double q = (p[k] >> 24) / 255.; a += q; l += q * ((p[k] >> 16 & 255) * .3 + (p[k] >> 8 & 255) * .59 + (p[k] & 255) * .11); } r = a < w * h * .95 && (a < 1 || l / a < 200); delete[] p; } return plates[f] = r;
 }
 // Picks up games added while the library is on screen, by noticing when the game folder's contents change.
 static std::string folderMark(const fs::path& r) {
@@ -172,11 +187,14 @@ fs::path App::savPath() const { return data / "saves" / upath(key() + ".sav"); }
 fs::path App::statePath(int s) const { return data / "states" / upath(fmt("%08X.", cur->crc) + (ownCore ? "own." : "") + (s < 0 ? std::string("auto") : fmt("%d", s))); }
 fs::path App::layoutPath() const { return data / "layouts" / upath(key() + ".txt"); }
 fs::path App::cheatPath() const { return data / "cheats" / upath(key() + ".txt"); }
+// A screen that's all but black, as games are while loading, says nothing about where you were
+static bool blank(const u16* t) { int lit = 0; for (int i = 0; i < 160 * 144; i++) lit += (t[i] >> 11) > 3 || (t[i] >> 5 & 63) > 7 || (t[i] & 31) > 3; return lit < 160 * 144 / 100; }
 struct StHead { char id[4]; u32 ver, size, crc; u64 when; u16 thumb[160 * 144]; };
 const u32 STATE_VER = 1;
 bool App::saveState(int slot) {
   StHead* h = new StHead; memcpy(h->id, "RBS1", 4); h->ver = STATE_VER; h->crc = cur->crc; h->when = time(nullptr);
   int pw, ph; const u32* pic = gb->picture(pw, ph); for (int i = 0; i < 160 * 144; i++) { u32 p = pic[(i / 160 * ph / 144) * pw + i % 160 * pw / 160]; h->thumb[i] = (p >> 8 & 0xF800) | (p >> 5 & 0x7E0) | (p >> 3 & 31); }
+  if (slot < 0 && blank(h->thumb)) { std::ifstream o(statePath(slot), std::ios::binary); auto w = std::make_unique<StHead>(); if (o.read((char*)w.get(), sizeof(StHead)) && !memcmp(w->id, "RBS1", 4) && !blank(w->thumb)) memcpy(h->thumb, w->thumb, sizeof h->thumb); }      // keep the last one worth seeing
   std::vector<u8> s(gb->stateSize()); gb->saveState(s.data());
   for (int i = 0; slot < 0 && gb->realTime() && !gb->saved() && i < 150; i++) { gb->muted = true; gb->runFrame(); gb->audio.clear(); SDL_Delay(16); if (i % 25 == 24) gb->saveState(s.data()); gb->muted = false; }      // it can't be done while the game is writing to its disk, so when closing, give it a moment
   if (!gb->saved()) { delete h; gameLog.line("A save state couldn't be made"); if (slot >= 0) toast(gb->realTime() ? "The game is using its disk. Try again in a moment" : "That couldn't be saved. Try again in a moment"); return false; }
@@ -204,5 +222,5 @@ void App::readSlots() {
 }
 SDL_Texture* App::thumb(u32 crc) {
   if (!crc) return nullptr; auto it = thumbs.find(crc); if (it != thumbs.end()) return it->second; SDL_Texture* t = nullptr; std::ifstream f(data / "states" / fmt("%08X.auto", crc), std::ios::binary); auto h = std::make_unique<StHead>();
-  if (f && f.read((char*)h.get(), sizeof(StHead)) && !memcmp(h->id, "RBS1", 4)) { t = SDL_CreateTexture(ui.ren, SDL_PIXELFORMAT_RGB565, SDL_TEXTUREACCESS_STATIC, 160, 144); SDL_UpdateTexture(t, nullptr, h->thumb, 320); } return thumbs[crc] = t;
+  if (f && f.read((char*)h.get(), sizeof(StHead)) && !memcmp(h->id, "RBS1", 4) && !blank(h->thumb)) { t = SDL_CreateTexture(ui.ren, SDL_PIXELFORMAT_RGB565, SDL_TEXTUREACCESS_STATIC, 160, 144); SDL_UpdateTexture(t, nullptr, h->thumb, 320); } return thumbs[crc] = t;
 }

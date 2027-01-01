@@ -11,7 +11,7 @@ struct UI {
   SDL_Window* win = nullptr; SDL_Renderer* ren = nullptr; float S = 1, W = 1280, H = 800;
   // input this frame
   bool down[B_N] = {}, was[B_N] = {}, hit[B_N] = {}, rep[B_N] = {}; float held[B_N] = {}; s16 axis[4] = {}, trig[2] = {}; bool flat[B_N] = {};      // axis: both sticks; flat: the D-pad itself, without the stick standing in for it
-  bool key[SDL_NUM_SCANCODES] = {}, keyHit[SDL_NUM_SCANCODES] = {}; std::string typed;
+  bool key[SDL_NUM_SCANCODES] = {}, keyHit[SDL_NUM_SCANCODES] = {}; std::string typed; std::vector<std::pair<int, int>> keyEv;      // keyEv: keys with their Ctrl, Shift and Alt, repeats included
   float mx = -1, my = -1, wheel = 0; bool click = false;
   // which labels to show: the controller's or the keyboard's
   bool pad = false, padSeen = false, deck = false, mouse = false, mheld = false, keyNoPad = false; int labels = 0; float mmove = 0, mclock = 0, midle = 0; int shownPtr = -1;

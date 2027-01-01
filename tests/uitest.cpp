@@ -12,7 +12,7 @@ void testInput(UI& ui) {
   if (!getenv("RB_SCRIPT")) return;
   static bool gap = false; for (int b = 0; b < B_N; b++) testBtn[b] = heldB == BTN_NAMES[b];
   if (left == 0) { if (!gap && (cmd == "key" || cmd == "btn")) { gap = true; return; } gap = false; next(ui); }
-  left--; if (cmd == "key") { int k = SDL_GetScancodeFromName(arg.c_str()); ui.key[k] = true; if (fresh) { ui.keyHit[k] = true; ui.lastKey = k; ui.sawKey(); } } if (cmd == "type" && fresh) ui.typed = arg;
+  left--; if (cmd == "key") { int k = SDL_GetScancodeFromName(arg.c_str()); ui.key[k] = true; if (fresh) { ui.keyHit[k] = true; ui.keyEv.push_back({k, 0}); ui.lastKey = k; ui.sawKey(); } } if (cmd == "type" && fresh) ui.typed = arg;
   if (cmd == "click" && fresh) { sscanf(arg.c_str(), "%f %f", &ui.mx, &ui.my); ui.click = true; ui.mouseUsed(false, 100); }
   if (cmd == "stick" && fresh) sscanf(arg.c_str(), "%d %d %d %d %d %d", testAxis, testAxis + 1, testAxis + 2, testAxis + 3, testAxis + 4, testAxis + 5);      // both sticks, then L2 and R2
   if ((cmd == "move" || cmd == "nudge" || cmd == "touch") && fresh) { sscanf(arg.c_str(), "%f %f", &ui.mx, &ui.my); ui.mouseUsed(cmd == "touch", cmd == "nudge" ? 3 : 100); } if (cmd == "press") ui.mheld = true;

@@ -37,10 +37,10 @@ bool onSteamDeck() {
 void UI::padsOpen() { for (auto p : pads) SDL_GameControllerClose(p); pads.clear(); for (int i = 0; i < SDL_NumJoysticks(); i++) if (SDL_IsGameController(i)) if (auto p = SDL_GameControllerOpen(i)) pads.push_back(p); }
 int UI::backKey(int k) { return k == SDL_SCANCODE_F6 ? B_P2 : k == SDL_SCANCODE_F7 ? B_P1 : k == SDL_SCANCODE_F9 ? B_P4 : k == SDL_SCANCODE_F10 ? B_P3 : -1; }
 void UI::poll() {
-  eat(); wheel = 0; dropped.clear(); SDL_Event e; mclock += dt; if (mclock > .4f) { mclock = 0; mmove = 0; } mheld = SDL_GetMouseState(nullptr, nullptr) & SDL_BUTTON_LMASK;
+  eat(); keyEv.clear(); wheel = 0; dropped.clear(); SDL_Event e; mclock += dt; if (mclock > .4f) { mclock = 0; mmove = 0; } mheld = SDL_GetMouseState(nullptr, nullptr) & SDL_BUTTON_LMASK;
   while (SDL_PollEvent(&e)) switch (e.type) {
     case SDL_QUIT: quit = true; break;
-    case SDL_KEYDOWN: if (!e.key.repeat && e.key.keysym.scancode < SDL_NUM_SCANCODES) { keyHit[e.key.keysym.scancode] = true; if (backKey(e.key.keysym.scancode) < 0) { lastKey = e.key.keysym.scancode; sawKey(); } } break;
+    case SDL_KEYDOWN: if (keyEv.size() < 64) keyEv.push_back({e.key.keysym.scancode, e.key.keysym.mod}); if (!e.key.repeat && e.key.keysym.scancode < SDL_NUM_SCANCODES) { keyHit[e.key.keysym.scancode] = true; if (backKey(e.key.keysym.scancode) < 0) { lastKey = e.key.keysym.scancode; sawKey(); } } break;
     case SDL_TEXTINPUT: typed += e.text.text; break;
     case SDL_MOUSEBUTTONDOWN: if (e.button.button == 1) click = true; mouseUsed(e.button.which == SDL_TOUCH_MOUSEID, 100); [[fallthrough]];
     case SDL_MOUSEMOTION: { if (e.type == SDL_MOUSEMOTION) mouseUsed(e.motion.which == SDL_TOUCH_MOUSEID, (float)(std::abs(e.motion.xrel) + std::abs(e.motion.yrel))); int ww, wh, rw, rh; SDL_GetWindowSize(win, &ww, &wh); SDL_GetRendererOutputSize(ren, &rw, &rh); int x = e.type == SDL_MOUSEMOTION ? e.motion.x : e.button.x, y = e.type == SDL_MOUSEMOTION ? e.motion.y : e.button.y; mx = x * (float)rw / ww / S; my = y * (float)rh / wh / S; break; }
@@ -73,7 +73,7 @@ void UI::poll() {
     was[b] = down[b]; down[b] = d; if (d && viaKey) { if (!was[b]) { hit[b] = true; lastBtn = b; } continue; } if (d && !was[b]) { hit[b] = true; pad = padSeen = true; mouse = false; mmove = 0; lastBtn = b; }
   }
   // keyboard equivalents for getting around the menus
-  static const int NK[][2] = {{SDL_SCANCODE_RETURN, B_A}, {SDL_SCANCODE_ESCAPE, B_B}, {SDL_SCANCODE_X, B_X}, {SDL_SCANCODE_Y, B_Y}, {SDL_SCANCODE_F1, B_START}, {SDL_SCANCODE_F2, B_R2}, {SDL_SCANCODE_F3, B_L2}, {SDL_SCANCODE_F5, B_VIEW}, {SDL_SCANCODE_Q, B_L1}, {SDL_SCANCODE_E, B_R1}, {SDL_SCANCODE_UP, B_UP}, {SDL_SCANCODE_DOWN, B_DOWN}, {SDL_SCANCODE_LEFT, B_LEFT}, {SDL_SCANCODE_RIGHT, B_RIGHT}};
+  static const int NK[][2] = {{SDL_SCANCODE_RETURN, B_A}, {SDL_SCANCODE_ESCAPE, B_B}, {SDL_SCANCODE_X, B_X}, {SDL_SCANCODE_Y, B_Y}, {SDL_SCANCODE_F1, B_START}, {SDL_SCANCODE_F2, B_R2}, {SDL_SCANCODE_F3, B_L2}, {SDL_SCANCODE_F4, B_R3}, {SDL_SCANCODE_F5, B_VIEW}, {SDL_SCANCODE_Q, B_L1}, {SDL_SCANCODE_E, B_R1}, {SDL_SCANCODE_UP, B_UP}, {SDL_SCANCODE_DOWN, B_DOWN}, {SDL_SCANCODE_LEFT, B_LEFT}, {SDL_SCANCODE_RIGHT, B_RIGHT}};
   bool nk[B_N] = {}; for (auto& q : NK) { nk[q[1]] |= key[q[0]]; if (keyHit[q[0]]) hit[q[1]] = true; }
   for (int b : {B_UP, B_DOWN, B_LEFT, B_RIGHT}) {
     bool h = down[b] || nk[b]; rep[b] = hit[b]; float o = held[b]; held[b] = h ? held[b] + dt : 0;

@@ -3,35 +3,21 @@
 #include "bios.h"
 #include <cmath>
 static std::string mb(u64 b) { return b >= 1000000000ull ? fmt("%.1f GB", b / 1e9) : b >= 1000000 ? fmt("%.0f MB", b / 1e6) : fmt("%.0f KB", std::max(1.0, b / 1e3)); }
-static bool inside(const fs::path& p, const fs::path& dir) { std::error_code e; auto a = fs::weakly_canonical(p, e), b = fs::weakly_canonical(dir, e); auto x = std::mismatch(b.begin(), b.end(), a.begin(), a.end()); return x.first == b.end(); }
 void App::findInstall(const fs::path& from) {
   fs::path roms = base / "roms"; std::error_code ec;
   if (from == from.root_path() || pstr(from) == "/home") { message("Choose a folder inside this one", "That covers the whole drive. Open the folder your games are in, then install from there."); return; }
-  if (inside(from, roms)) { message("Those are already installed", "That folder is part of " APP_NAME "'s own games folder."); return; }
-  std::vector<fs::path> found, inCue; std::vector<std::string> odd; bool sys = inside(from, exeDir);
-  for (fs::recursive_directory_iterator it(from, fs::directory_options::skip_permission_denied, ec), e; !ec && it != e; it.increment(ec)) {
-    std::error_code e2; std::string n = pstr(it->path().filename()); if (it->is_directory(e2)) { if (it.depth() > 6 || n[0] == '.' || fs::equivalent(it->path(), roms, e2) || fs::equivalent(it->path(), exeDir, e2) || fs::equivalent(it->path(), data, e2)) it.disable_recursion_pending(); continue; }
-    if (!it->is_regular_file(e2) || it->is_symlink(e2)) continue; if (worthChecking(it->path())) { found.push_back(it->path()); if (extOf(it->path()) == ".cue") for (auto& b : cueFiles(it->path())) inCue.push_back(it->path().parent_path() / upath(b)); } else if (biosIn(it->path()).kind) found.push_back(it->path()); else if (looksLikeGame(it->path())) odd.push_back(n);
-  }
-  std::sort(found.begin(), found.end()); std::sort(inCue.begin(), inCue.end()); job = Job(); std::map<int, int> per; if (sys) found.clear();
-  for (auto& p : found) {
-    if (std::binary_search(inCue.begin(), inCue.end(), p)) continue; Console c = detectFile(p).console; if (!consoleFolder(c)) { Bios b = biosIn(p); if (b.kind && !inside(p, base / "bios")) { Set s; s.con = C_NONE; s.files = biosParts(b); for (auto& f : s.files) s.bytes += fs::file_size(f, ec); job.total += s.bytes; per[C_NONE]++; job.sets.push_back(s); continue; } if (b.kind) continue; if (looksLikeGame(p)) odd.push_back(pstr(p.filename())); continue; }
-    Set s; s.con = c; s.files.push_back(p); bool ok = true; if (extOf(p) == ".cue") for (auto& b : cueFiles(p)) { fs::path q = p.parent_path() / upath(b); if (q.parent_path() != p.parent_path() || !fs::is_regular_file(q, ec)) ok = false; else if (std::find(s.files.begin(), s.files.end(), q) == s.files.end()) s.files.push_back(q); }
-    fs::path sv = p.parent_path() / upath(stemOf(p) + ".sav"); if (fs::is_regular_file(sv, ec)) s.files.push_back(sv); for (auto x : {".png", ".jpg", ".jpeg"}) { fs::path q = p.parent_path() / upath(stemOf(p) + x); if (fs::is_regular_file(q, ec)) s.files.push_back(q); } if (!ok) { odd.push_back(pstr(p.filename())); continue; }
-    for (auto& f : s.files) s.bytes += fs::file_size(f, ec); job.total += s.bytes; per[c]++; job.sets.push_back(s);
-  }
-  std::string left; if (!odd.empty()) { left = " Not recognised, so left alone: "; for (size_t i = 0; i < odd.size() && i < 3; i++) left += (i ? ", " : "") + odd[i]; if (odd.size() > 3) left += fmt(" and %d more", (int)odd.size() - 3); left += "."; for (auto& o : odd) if (extOf(upath(o)) == ".7z" || extOf(upath(o)) == ".rar") { left += " Extract .7z and .rar files first."; break; } }
-  if (job.sets.empty()) { message("No games found there", "Try the folder your games are in, or check that they've been extracted." + left); return; }
-  std::string l; for (auto& q : per) l += (l.empty() ? "" : ", ") + fmt("%d ", q.second) + (q.first ? CONSOLES[q.first].name : q.second == 1 ? "BIOS file" : "BIOS files"); const int nb = per.count(C_NONE) ? per[C_NONE] : 0, n = (int)job.sets.size() - nb; const std::string what = n && nb ? fmt("%d game%s and %d BIOS file%s", n, n == 1 ? "" : "s", nb, nb == 1 ? "" : "s") : nb ? fmt("%d BIOS file%s", nb, nb == 1 ? "" : "s") : fmt("%d game%s", n, n == 1 ? "" : "s");
-  ask("Install " + what + "?", l + " (" + mb(job.total) + "). Moving takes them out of the folder they're in now, so if another app uses that folder, copy them instead." + left, {"Move them", "Copy them", "Cancel"}, [this](int k) {
-    if (k > 1) return; job.copy = k == 1; std::error_code e; fs::create_directories(base / "roms", e); auto sp = fs::space(base / "roms", e); bool same = false; if (!job.copy) { auto o = fs::space(job.sets[0].files[0], e); same = o.capacity == sp.capacity && o.free == sp.free; }
+  if (insideOf(from, roms)) { message("Those are already installed", "That folder is part of " APP_NAME "'s own games folder."); return; }
+  std::vector<std::string> odd; const bool sys = insideOf(from, exeDir); job = Job(); std::map<int, int> per; if (!sys) gatherGames(from, {roms, exeDir, data, base / "browser"}, base / "bios", job.sets, odd, &job.arcs); for (auto& t : job.sets) { job.total += t.bytes; per[t.con]++; } job.mine = insideOf(from, base / "downloads");
+  std::string left; if (!odd.empty()) { left = " Not recognised, so left alone: "; for (size_t i = 0; i < odd.size() && i < 3; i++) left += (i ? ", " : "") + odd[i]; if (odd.size() > 3) left += fmt(" and %d more", (int)odd.size() - 3); left += "."; }
+  const int na = (int)job.arcs.size(), n0 = (int)job.sets.size(); if (!n0 && !na) { message("No games found there", "Try the folder your games are in." + left); return; } if (na && intake.on) { message("Still adding the last lot", "Wait for that to finish, then try again. Settings, Downloads shows how far it's got."); return; }
+  if (job.mine) { ask(fmt("Add %d download%s?", n0 + na, n0 + na == 1 ? "" : "s"), "They'll be unpacked if they need to be, then sorted into the right consoles. You can carry on using " APP_NAME " while that happens." + left, {"Add them", "Cancel"}, [this](int k) { if (k) return; std::vector<Arrival> v; for (auto& z : arrivals()) { auto q = dlSeen.find(z.tag); if (q == dlSeen.end() || q->second != 'k') v.push_back(z); } job = Job(); st = {S_LIBRARY}; tab = T_LIBRARY; shelf = -1; buildView(); ui.eat(); addDownloads(v); toast("Adding your downloads"); }); return; }
+  std::string l; for (auto& q : per) l += (l.empty() ? "" : ", ") + fmt("%d ", q.second) + (q.first ? CONSOLES[q.first].name : q.second == 1 ? "BIOS file" : "BIOS files"); const int nb = per.count(C_NONE) ? per[C_NONE] : 0, n = n0 - nb; std::string what; auto also = [&](int k, const char* w) { if (k) what += (what.empty() ? "" : " and ") + fmt("%d %s%s", k, w, k == 1 ? "" : "s"); }; also(n, "game"); also(nb, "BIOS file"); also(na, "packed file");
+  ask("Install " + what + "?", (n0 ? l + " (" + mb(job.total) + "). " : "") + (na ? "Packed files are opened and sorted in the background. " : "") + "Moving takes them out of the folder they're in now, so if another app uses that folder, copy them instead." + left, {"Move them", "Copy them", "Cancel"}, [this](int k) {
+    if (k > 1) return; job.copy = k == 1; std::error_code e; fs::create_directories(base / "roms", e); auto sp = fs::space(base / "roms", e); bool same = false; if (!job.copy && !job.sets.empty()) { auto o = fs::space(job.sets[0].files[0], e); same = o.capacity == sp.capacity && o.free == sp.free; }
     if (!e && !same && sp.available < job.total + (200ull << 20)) { message("Not enough space", "These games need " + mb(job.total) + " and there's " + mb(sp.available) + " free where " APP_NAME " is installed."); return; }
-    job.on = true; });
+    if (job.sets.empty()) { Job j; std::swap(j, job); unpackFrom(j.arcs, !j.copy); st = {S_LIBRARY}; tab = T_LIBRARY; shelf = -1; buildView(); ui.eat(); toast("Unpacking in the background"); return; } job.on = true; });
 }
-static bool sameFile(const fs::path& a, const fs::path& b) {
-  std::error_code e; if (fs::file_size(a, e) != fs::file_size(b, e) || e) return false; std::ifstream x(a, std::ios::binary), y(b, std::ios::binary); std::vector<char> p(1 << 20), q(1 << 20);
-  while (x && y) { x.read(p.data(), p.size()); y.read(q.data(), q.size()); if (x.gcount() != y.gcount() || !std::equal(p.begin(), p.begin() + x.gcount(), q.begin())) return false; } return true;
-}
+void App::unpackFrom(const std::vector<fs::path>& a, bool tidy) { std::vector<Arrival> v; for (auto& p : a) { Arrival q; q.arc = true; q.files = archiveParts(p); q.tag = pstr(p); v.push_back(q); } if (v.empty()) return; intake.hold = gb && playMode >= 1; intake.start(std::move(v), base, tidy); }
 void App::endSet(bool good, const std::string& why) {
   Set& s = job.sets[job.set]; std::error_code e; job.in.close(); job.out.close(); job.in.clear(); job.out.clear(); if (!job.tmp.empty()) fs::remove(job.tmp, e); job.tmp.clear();
   if (!good) { // put everything back the way it was
@@ -70,9 +56,9 @@ void App::stepJob() {
   }
 }
 void App::finishJob() {
-  Job j; std::swap(j, job); saveLib(); std::error_code e; bool used = fs::equivalent(mainFolder(), base / "roms", e); for (auto& f : folders) used |= fs::equivalent(upath(f), base / "roms", e);
+  Job j; std::swap(j, job); if (!j.cancel) unpackFrom(j.arcs, !j.copy); saveLib(); std::error_code e; bool used = fs::equivalent(mainFolder(), base / "roms", e); for (auto& f : folders) used |= fs::equivalent(upath(f), base / "roms", e);
   if (!used) { folders.push_back(pstr(base / "roms")); saveConfig(); }      // the user keeps games elsewhere too: show both
-  scan(); lastSeen.clear(); st = {S_LIBRARY}; tab = T_LIBRARY; shelf = -1; buildView(); ui.eat(); std::string b;
+  scan(); fresh = 0; lastSeen.clear(); st = {S_LIBRARY}; tab = T_LIBRARY; shelf = -1; buildView(); ui.eat(); std::string b;
   if (j.dup) b += fmt("%d %s already installed, so the original%s been left where %s. ", j.dup, j.dup == 1 ? "was" : "were", j.dup == 1 ? " has" : "s have", j.dup == 1 ? "it was" : "they were"); if (j.bad) b += fmt("%d couldn't be installed and %s been left where %s. ", j.bad, j.bad == 1 ? "has" : "have", j.bad == 1 ? "it was" : "they were") + j.why + "."; if (j.cancel) b += "You stopped before the end. Anything not installed is still in its old folder.";
   std::string t = !j.ok && j.bios ? "" : fmt("%d game%s", j.ok, j.ok == 1 ? "" : "s"); if (j.bios) t += (t.empty() ? "" : " and ") + fmt("%d BIOS file%s", j.bios, j.bios == 1 ? "" : "s"); t += " installed"; if (j.ok && infoToDo()) ask(t, b + (b.empty() ? "" : " ") + "Would you like to get covers and descriptions for them? This needs the internet, but no account.", {"Get them now", "Not now"}, [this](int k) { if (!k) startInfo(true, false); }); else if (b.empty()) toast(t); else message(t, b);
 }

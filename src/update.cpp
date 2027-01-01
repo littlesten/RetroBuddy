@@ -69,7 +69,7 @@ void App::offerUpdate() {
   ask(APP_NAME " " + upd.ver + " is ready", (upd.note.empty() ? "" : upd.note + " ") + fmt("You have %s. It's a %d MB download, and " APP_NAME " closes and opens again by itself. Games, saves and settings are kept.", APP_VERSION, (int)((upd.size + 999999) / 1000000)), {"Update now", "Not now"}, [this](int i) { if (i) { upLater = upd.ver; saveConfig(); } else { upShow = true; upd.get(); } });
 }
 void App::stepUpdate() {
-  if (setup.on) return; int s = upd.state; bool free = !gb && (st.back() == S_LIBRARY || st.back() == S_SETTINGS) && dlg.empty() && !kp.on && !job.on && !scraper.on;
+  if (setup.on) return; int s = upd.state; bool free = !gb && (st.back() == S_LIBRARY || st.back() == S_SETTINGS) && dlg.empty() && !kp.on && !job.on && !scraper.on && !kitShow && !intake.on && !dlBusy();
   if (s == U_CHECKING || s == U_GETTING) return;
   if (s == U_BAD && (upAsked || upShow) && !upd.err.empty()) { message(upShow ? "The update didn't work" : "Couldn't check for updates", upd.err + (upShow ? " You still have the version you had." : "")); upAsked = upShow = false; return; }
   if (s == U_NONE && upAsked) { message("You're up to date", "Version " APP_VERSION " is the newest."); upAsked = false; return; }
