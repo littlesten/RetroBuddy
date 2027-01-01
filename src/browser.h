@@ -14,7 +14,7 @@ private: std::thread th; fs::path file;
 };
 class Browser {
 public:
-  ~Browser() { end(); } bool start(const fs::path& dir, const fs::path& profile, const fs::path& downloads, const std::string& home, const fs::path& log); void end(); bool on() const { return up; } bool talking() const { return linked; } bool lost();      // lost: it has stopped by itself
+  ~Browser() { end(); } bool start(const fs::path& dir, const fs::path& profile, const fs::path& downloads, const std::string& home, const fs::path& log, bool soft); void end(); bool on() const { return up; } bool talking() const { return linked; } double age() const; bool lost();      // lost: it has stopped by itself
   void send(const std::vector<std::string>& a); bool take(std::vector<std::string>& msg); std::string trouble(const fs::path& log) const;
   std::mutex pm; std::vector<u32> pic; int pw = 0, ph = 0, x0 = 0, y0 = 0, x1 = 0, y1 = 0;      // the page, and which part has changed since it was last shown
 private:

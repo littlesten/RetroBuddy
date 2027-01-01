@@ -1,4 +1,4 @@
-# RetroBuddy 0.13.1
+# RetroBuddy 0.13.2
 Game Boy, Game Boy Color, Game Boy Advance, Mega Drive, PlayStation, Nintendo 64, PlayStation 2, GameCube, Xbox, Nintendo DS and PSP emulator for Steam Deck (Linux) and Windows 10/11. Only PlayStation 2 and Xbox need BIOS files.
 
 Download the installers: [Steam Deck and Windows](https://github.com/littlesten/RetroBuddy/tree/downloads).
@@ -161,6 +161,11 @@ A `.sav` from another emulator is picked up if it sits beside the game with the 
 Each game keeps a log in the `logs` folder next to `roms`, in a folder for the console and then the game: `logs/PlayStation/Game name/logs.txt`. New sessions are added to the end, and old entries are removed once the file passes 512 KB.
 It records the version, settings and core used, messages and errors, slow running, and when the picture goes blank or stops changing. With RetroBuddy's own PlayStation core it also records what the game was doing at that moment, and each time you open the pause menu.
 The log stays on your device. It contains the game's file name, but not your saves or account details.
+
+## What changed in 0.13.2
+- Fixed: the browser told web pages that nobody was using them, and gave the wrong pointer position. Some captchas and buttons failed because of it.
+- Web pages can use your graphics chip. If that doesn't work on your computer, the browser switches back by itself, or use Settings, Downloads, Simpler page drawing.
+- Downloads, opened from the browser, has a row to open the page in your usual browser, for sites that won't work in this one.
 
 ## What changed in 0.13.1
 - Fixed: captchas, and other boxes that websites borrow from another site, couldn't be clicked in the browser.

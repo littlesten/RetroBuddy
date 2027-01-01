@@ -51,13 +51,13 @@ void BrowserKit::get(const fs::path& d) {
 static double clockS() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 static std::string escape(const std::string& s) { std::string o; for (char c : s) { if (c == '\\') o += "\\\\"; else if (c == '\t') o += "\\t"; else if (c == '\n') o += "\\n"; else if (c != '\r') o += c; } return o; }
 static std::string plain(const std::string& s) { std::string o; for (size_t i = 0; i < s.size(); i++) if (s[i] == '\\' && i + 1 < s.size()) { char c = s[++i]; o += c == 't' ? '\t' : c == 'n' ? '\n' : c; } else o += s[i]; return o; }
-bool Browser::start(const fs::path& dir, const fs::path& profile, const fs::path& downloads, const std::string& home, const fs::path& log) {
+bool Browser::start(const fs::path& dir, const fs::path& profile, const fs::path& downloads, const std::string& home, const fs::path& log, bool soft) {
   end(); stop = gone = linked = false; std::error_code e; fs::create_directories(dir / "app", e); fs::create_directories(profile, e); fs::create_directories(downloads, e); writeFile(dir / "app" / "main.js", MAIN_JS, sizeof MAIN_JS - 1); writeFile(dir / "app" / "preload.js", PRELOAD_JS, sizeof PRELOAD_JS - 1); writeFile(dir / "app" / "package.json", PACKAGE_JSON, sizeof PACKAGE_JSON - 1);
 #ifdef _WIN32
   static bool ws = false; if (!ws) { WSADATA w; WSAStartup(MAKEWORD(2, 2), &w); ws = true; }
 #endif
   Sock l = socket(AF_INET, SOCK_STREAM, 0); sockaddr_in a{}; a.sin_family = AF_INET; a.sin_addr.s_addr = htonl(INADDR_LOOPBACK); if (bind(l, (sockaddr*)&a, sizeof a) || listen(l, 2)) { shut(l); return false; } socklen_t n = sizeof a; getsockname(l, (sockaddr*)&a, &n); ls = (long long)l;
-  std::random_device rd; token.clear(); for (int i = 0; i < 6; i++) token += fmt("%08x", (unsigned)rd()); const fs::path exe = dir / ENGINE_VER / KIT_EXE; std::vector<std::pair<std::string, std::string>> ev{{"RB_PORT", std::to_string(ntohs(a.sin_port))}, {"RB_TOKEN", token}, {"RB_DOWN", pstr(downloads)}, {"RB_PROFILE", pstr(profile)}, {"RB_HOME", home}}; std::vector<std::string> av{pstr(exe)};
+  std::random_device rd; token.clear(); for (int i = 0; i < 6; i++) token += fmt("%08x", (unsigned)rd()); const fs::path exe = dir / ENGINE_VER / KIT_EXE; std::vector<std::pair<std::string, std::string>> ev{{"RB_PORT", std::to_string(ntohs(a.sin_port))}, {"RB_TOKEN", token}, {"RB_DOWN", pstr(downloads)}, {"RB_PROFILE", pstr(profile)}, {"RB_HOME", home}, {"RB_SOFT", soft ? "1" : "0"}}; std::vector<std::string> av{pstr(exe)};
 #ifdef RB_TEST
   if (getenv("RB_NOSANDBOX")) av.push_back("--no-sandbox");
 #endif
@@ -67,7 +67,7 @@ bool Browser::start(const fs::path& dir, const fs::path& profile, const fs::path
   SECURITY_ATTRIBUTES sa{sizeof sa, nullptr, TRUE}; HANDLE o = CreateFileW(log.wstring().c_str(), GENERIC_WRITE, FILE_SHARE_READ, &sa, CREATE_ALWAYS, 0, nullptr); STARTUPINFOW si{}; si.cb = sizeof si; if (o != INVALID_HANDLE_VALUE) { si.dwFlags = STARTF_USESTDHANDLES; si.hStdOutput = si.hStdError = o; } PROCESS_INFORMATION pi{};
   BOOL ok = CreateProcessW(exe.wstring().c_str(), &cmd[0], nullptr, nullptr, TRUE, CREATE_NO_WINDOW, nullptr, dir.wstring().c_str(), &si, &pi); if (o != INVALID_HANDLE_VALUE) CloseHandle(o); for (auto& q : ev) SetEnvironmentVariableW(wide(q.first).c_str(), nullptr); if (!ok) { shut(ls); ls = -1; return false; } CloseHandle(pi.hThread); proc = pi.hProcess;
 #else
-  std::vector<std::string> es; for (char** p = environ; *p; p++) { std::string s = *p; bool no = false; for (auto x : {"LD_LIBRARY_PATH=", "LD_PRELOAD=", "ELECTRON_RUN_AS_NODE=", "RB_PORT=", "RB_TOKEN=", "RB_DOWN=", "RB_PROFILE=", "RB_HOME="}) no |= s.rfind(x, 0) == 0; if (!no) es.push_back(s); } for (auto& q : ev) es.push_back(q.first + "=" + q.second);
+  std::vector<std::string> es; for (char** p = environ; *p; p++) { std::string s = *p; bool no = false; for (auto x : {"LD_LIBRARY_PATH=", "LD_PRELOAD=", "ELECTRON_RUN_AS_NODE=", "RB_PORT=", "RB_TOKEN=", "RB_DOWN=", "RB_PROFILE=", "RB_HOME=", "RB_SOFT="}) no |= s.rfind(x, 0) == 0; if (!no) es.push_back(s); } for (auto& q : ev) es.push_back(q.first + "=" + q.second);
   std::vector<char*> ep, ap; for (auto& s : es) ep.push_back(&s[0]); ep.push_back(nullptr); for (auto& s : av) ap.push_back(&s[0]); ap.push_back(nullptr); posix_spawn_file_actions_t f; posix_spawn_file_actions_init(&f); posix_spawn_file_actions_addopen(&f, 0, "/dev/null", O_RDONLY, 0); posix_spawn_file_actions_addopen(&f, 1, log.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0600); posix_spawn_file_actions_adddup2(&f, 1, 2);
   fcntl(l, F_SETFD, FD_CLOEXEC); pid_t p; int bad = posix_spawn(&p, exe.c_str(), &f, nullptr, ap.data(), ep.data()); posix_spawn_file_actions_destroy(&f); if (bad) { shut(ls); ls = -1; return false; } pid = p;
 #endif
@@ -97,6 +97,7 @@ void Browser::send(const std::vector<std::string>& a) {
     ); if (n <= 0) break; i += n; }
 }
 bool Browser::take(std::vector<std::string>& q) { std::lock_guard<std::mutex> l(m); if (in.empty()) return false; q = std::move(in.front()); in.pop_front(); return true; }
+double Browser::age() const { return clockS() - began; }
 bool Browser::lost() {
   if (!up) return false; bool dead = gone;
 #ifdef _WIN32

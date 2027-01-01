@@ -13,7 +13,7 @@
 #include <memory>
 #define APP_NAME "RetroBuddy"
 #ifndef APP_VERSION
-#define APP_VERSION "0.13.1"
+#define APP_VERSION "0.13.2"
 #endif
 
 // ---- per-console profile
@@ -70,9 +70,9 @@ struct App {
   // the downloads folder and the browser
   struct Download { int id = 0; std::string state, name; u64 got = 0, total = 0, g0 = 0; double t0 = 0, rate = 0; }; std::vector<Download> dls; Intake intake; std::map<std::string, char> dlSeen; std::set<std::string> lastTags; std::vector<std::pair<std::string, std::string>> dlFailed; bool dlAuto = false, dlTidy = true, dlTalk = true, needScan = false; int playMode = 1, dlWaiting = 0, dlStuck = 0; double watchD = 0;      // dlSeen: n not now, x couldn't be added, k added and kept. playMode, while a game is running: 0 download and install, 1 only download, 2 neither
   std::vector<Arrival> arrivals(); void loadSeen(); void saveSeen(); int dlBusy() const; void addDownloads(std::vector<Arrival> v); void stepDownloads(double dt); void downloadsScreen(); bool sureQuit = false;
-  Browser web; BrowserKit kit; bool kitShow = false, webHeld = false, webShown = false, webAsleep = false, webLoading = false, webBack = false, webFwd = false; std::string webUrl, webTitle, webFail, webCursor; int webW = 0, webH = 0, webZoom = 100, webZ = 0, webTW = 0, webTH = 0; SDL_Texture* webTex = nullptr;
+  Browser web; BrowserKit kit; bool kitShow = false, webSoft = false, webHeld = false, webShown = false, webAsleep = false, webLoading = false, webBack = false, webFwd = false; std::string webUrl, webTitle, webFail, webCursor; int webW = 0, webH = 0, webZoom = 100, webZ = 0, webTW = 0, webTH = 0; SDL_Texture* webTex = nullptr;
   struct { bool on = false, all = false; std::string text; } addr; float ptX = -1, ptY = -1, ptShow = 0, ptMx = 0, ptMy = 0, ptLx = 0, ptLy = 0, fgX = 0, fgY = 0, scrX = 0, scrY = 0; int ptDown = 0, ptN = 1, finger = 0; double ptT = 0; bool kpGo = false;      // the pointer, and what's pressing it: 1 the mouse, 2 the controller. finger: 1 touching, 2 dragging the page
-  void openBrowser(); void browserScreen(); void webSaid(const std::vector<std::string>& q); void drawKit(); void typeAddress(); void drawWebKeys();
+  void openBrowser(); bool startWeb(); void browserScreen(); void webSaid(const std::vector<std::string>& q); void drawKit(); void typeAddress(); void drawWebKeys();
   // updates
   Updater upd; bool autoUpdate = false, upAsked = false, upShow = false, upOffered = false, upTried = false; float upWait = 0; std::string upLater; void checkUpdate(bool asked); void offerUpdate(); void stepUpdate(); void drawUpdate(); bool installedCopy(); bool startUpdate(const fs::path& installer, std::string& err); void quietSetup();
   // installer
