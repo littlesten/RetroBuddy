@@ -1,4 +1,4 @@
-version=0.12.0
-note=Adds updating from inside RetroBuddy.
-deck=https://github.com/littlesten/RetroBuddy/releases/download/v0.12.0/RetroBuddy-SteamDeck-Installer.tar.gz 46836576 4b109f05db51c5dd666b15eb39b9ec089f00d77ce71c9e81a6b0036db7812915
-windows=https://github.com/littlesten/RetroBuddy/releases/download/v0.12.0/RetroBuddy-Windows-Installer.zip 49556648 ebff2566ae2f9cbf95fe573ae68ca0531d4b70f1e3604b20fcd8460e4bdae0e6
+version=0.13.0
+note=Adds a browser, a downloads folder that unpacks and sorts games for you, and console logos.
+deck=https://raw.githubusercontent.com/littlesten/RetroBuddy/downloads/0.13.0/RetroBuddy-SteamDeck-Installer.tar.gz 47191706 04a26848c8d3eaf114c254371de0414eac2b5db39f8499335e05cec13c084d85
+windows=https://raw.githubusercontent.com/littlesten/RetroBuddy/downloads/0.13.0/RetroBuddy-Windows-Installer.zip 49908606 a1ccd0cec98554aabbe44a69e759f544c32cb6c94f1a2e701c459eca8329392f

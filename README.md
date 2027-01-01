@@ -1,6 +1,8 @@
 # RetroBuddy 0.13.0
 Game Boy, Game Boy Color, Game Boy Advance, Mega Drive, PlayStation, Nintendo 64, PlayStation 2, GameCube, Xbox, Nintendo DS and PSP emulator for Steam Deck (Linux) and Windows 10/11. Only PlayStation 2 and Xbox need BIOS files.
 
+Download the installers: [Steam Deck and Windows](https://github.com/littlesten/RetroBuddy/tree/downloads).
+
 ## Steam Deck
 1. In Desktop Mode, extract RetroBuddy-SteamDeck-Installer.tar.gz.
 2. Double-click `RetroBuddy Installer.sh` and choose Execute. (Or run it from a terminal.)
