@@ -1,0 +1,136 @@
+diff --git a/Source/Core/Common/Intrinsics.h b/Source/Core/Common/Intrinsics.h
+index eb50e10..f89465a 100644
+--- a/Source/Core/Common/Intrinsics.h
++++ b/Source/Core/Common/Intrinsics.h
+@@ -28,7 +28,7 @@
+ 
+ #include <x86intrin.h>
+ #ifndef __SSE4_2__
+-#define FUNCTION_TARGET_SSE42 [[gnu::target("sse4.2")]]
++#define FUNCTION_TARGET_SSE42 [[gnu::target("sse4.2,crc32")]]
+ #endif
+ #ifndef __SSE4_1__
+ #define FUNCTION_TARGET_SSR41 [[gnu::target("sse4.1")]]
+diff --git a/Source/Core/Common/MemArena.h b/Source/Core/Common/MemArena.h
+index ac9dcc8..faf853a 100644
+--- a/Source/Core/Common/MemArena.h
++++ b/Source/Core/Common/MemArena.h
+@@ -204,6 +204,8 @@ public:
+   void EnsureMemoryPageWritable(size_t offset)
+   {
+ #ifdef _WIN32
++    if (m_plain)
++      return;
+     const size_t block_index = offset / WINDOWS_BLOCK_SIZE;
+     if (m_writable_block_handles[block_index] == nullptr)
+       MakeMemoryBlockWritable(block_index);
+@@ -231,6 +233,8 @@ private:
+   WindowsMemoryFunctions m_memory_functions;
+   std::vector<void*> m_writable_block_handles;
+ 
++  bool m_plain = false;  // ordinary memory, where the mapping isn't available
++  void* CreateMapped(size_t size);
+   void MakeMemoryBlockWritable(size_t offset);
+ #endif
+ };
+diff --git a/Source/Core/Common/MemArenaWin.cpp b/Source/Core/Common/MemArenaWin.cpp
+index c1e8369..4df22ca 100644
+--- a/Source/Core/Common/MemArenaWin.cpp
++++ b/Source/Core/Common/MemArenaWin.cpp
+@@ -493,7 +493,24 @@ LazyMemoryRegion::~LazyMemoryRegion()
+   Release();
+ }
+ 
++// RetroBuddy: Windows before 1803 can't do the mapping below, and without it the JIT quietly gave way
++// to the interpreter. A small region can be ordinary memory instead: Windows only fills in the pages
++// that get used.
++static constexpr size_t PLAIN_LIMIT = 256u << 20;
++
+ void* LazyMemoryRegion::Create(size_t size)
++{
++  if (void* const mapped = CreateMapped(size))
++    return mapped;
++  if (size == 0 || size > PLAIN_LIMIT)
++    return nullptr;
++  m_memory = VirtualAlloc(nullptr, size, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
++  m_size = m_memory ? size : 0;
++  m_plain = m_memory != nullptr;
++  return m_memory;
++}
++
++void* LazyMemoryRegion::CreateMapped(size_t size)
+ {
+   ASSERT(!m_memory);
+ 
+@@ -569,6 +586,13 @@ void* LazyMemoryRegion::Create(size_t size)
+ 
+ void LazyMemoryRegion::Clear()
+ {
++  if (m_plain)
++  {
++    VirtualFree(m_memory, m_size, MEM_DECOMMIT);
++    VirtualAlloc(m_memory, m_size, MEM_COMMIT, PAGE_READWRITE);
++    return;
++  }
++
+   ASSERT(m_memory);
+   u8* const memory = static_cast<u8*>(m_memory);
+ 
+@@ -606,6 +630,15 @@ void LazyMemoryRegion::Clear()
+ 
+ void LazyMemoryRegion::Release()
+ {
++  if (m_plain)
++  {
++    VirtualFree(m_memory, 0, MEM_RELEASE);
++    m_memory = nullptr;
++    m_size = 0;
++    m_plain = false;
++    return;
++  }
++
+   if (m_memory)
+   {
+     // unmap all pages and release the not-zero block handles
+diff --git a/Source/Core/Core/HW/SI/SI_DeviceGCController.cpp b/Source/Core/Core/HW/SI/SI_DeviceGCController.cpp
+index 1f7a7b6..d91b20c 100644
+--- a/Source/Core/Core/HW/SI/SI_DeviceGCController.cpp
++++ b/Source/Core/Core/HW/SI/SI_DeviceGCController.cpp
+@@ -98,9 +98,10 @@ int CSIDevice_GCController::RunBuffer(u8* buffer, int request_length)
+   // GameID packet, no response needed, nothing to do
+   // On real hardware, this is used to configure the BlueRetro controller
+   // adapter, while licensed accessories ignore this command.
++  // (RetroBuddy: 0 means "not ready, ask again", which never ended. -1 is no answer.)
+   case EBufferCommands::CMD_SET_GAME_ID:
+   {
+-    return 0;
++    return -1;
+   }
+ 
+   // DEFAULT
+diff --git a/Source/Core/Core/IOS/Network/Socket.cpp b/Source/Core/Core/IOS/Network/Socket.cpp
+index 9e5ce3e..9456fc7 100644
+--- a/Source/Core/Core/IOS/Network/Socket.cpp
++++ b/Source/Core/Core/IOS/Network/Socket.cpp
+@@ -754,7 +754,7 @@ WiiSocket::ConnectingState WiiSocket::GetConnectingState() const
+   Common::ScopeGuard guard([&state] { Common::RestoreNetworkErrorState(state); });
+ 
+ #ifdef _WIN32
+-  constexpr int (*get_errno)() = &WSAGetLastError;
++  int (*get_errno)() = &WSAGetLastError;
+ #else
+   constexpr int (*get_errno)() = []() { return errno; };
+ #endif
+diff --git a/Source/Core/VideoBackends/D3D/D3DBoundingBox.cpp b/Source/Core/VideoBackends/D3D/D3DBoundingBox.cpp
+index 049d090..51a1372 100644
+--- a/Source/Core/VideoBackends/D3D/D3DBoundingBox.cpp
++++ b/Source/Core/VideoBackends/D3D/D3DBoundingBox.cpp
+@@ -90,7 +90,7 @@ std::vector<BBoxType> D3DBoundingBox::Read(u32 index, u32 length)
+ 
+ void D3DBoundingBox::Write(u32 index, std::span<const BBoxType> values)
+ {
+-  D3D11_BOX box{index * sizeof(BBoxType),
++  D3D11_BOX box{static_cast<UINT>(index * sizeof(BBoxType)),
+                 0,
+                 0,
+                 static_cast<u32>((index + values.size()) * sizeof(BBoxType)),

@@ -1,0 +1,6 @@
+set(CMAKE_C_COMPILER /home/claude/cores/zccg)
+set(CMAKE_CXX_COMPILER /home/claude/cores/zcxxg)
+set(CMAKE_AR /home/claude/cores/zar)
+set(CMAKE_C_COMPILER_AR /home/claude/cores/zar)
+set(CMAKE_CXX_COMPILER_AR /home/claude/cores/zar)
+set(CMAKE_RANLIB /bin/true)
