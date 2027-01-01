@@ -1,4 +1,4 @@
-version=0.13.0
-note=Adds a browser, a downloads folder that unpacks and sorts games for you, and console logos.
-deck=https://raw.githubusercontent.com/littlesten/RetroBuddy/downloads/0.13.0/RetroBuddy-SteamDeck-Installer.tar.gz 47191706 04a26848c8d3eaf114c254371de0414eac2b5db39f8499335e05cec13c084d85
-windows=https://raw.githubusercontent.com/littlesten/RetroBuddy/downloads/0.13.0/RetroBuddy-Windows-Installer.zip 49908606 a1ccd0cec98554aabbe44a69e759f544c32cb6c94f1a2e701c459eca8329392f
+version=0.13.1
+note=Fixes captchas that couldn't be clicked in the browser.
+deck=https://raw.githubusercontent.com/littlesten/RetroBuddy/downloads/0.13.1/RetroBuddy-SteamDeck-Installer.tar.gz 47193268 fd399590896814717f543f4b25f8413a1ebb800e289706cb6496612df0055aeb
+windows=https://raw.githubusercontent.com/littlesten/RetroBuddy/downloads/0.13.1/RetroBuddy-Windows-Installer.zip 49908563 3a72226f1e9fac1dd7abc75485a45b63e9caf262c9e3bffcaf9e4347cb7cdaf0
