@@ -1,4 +1,4 @@
-version=0.13.4
-note=Menus show how downloads and installs are getting on, in the bottom left corner.
-deck=https://raw.githubusercontent.com/littlesten/RetroBuddy/downloads/0.13.4/RetroBuddy-SteamDeck-Installer.tar.gz 47200921 7951e9ed44b4385b4aac0aa52a2d7f7a18544c2c66322ea383b695423ea4e42e
-windows=https://raw.githubusercontent.com/littlesten/RetroBuddy/downloads/0.13.4/RetroBuddy-Windows-Installer.zip 49923578 594eb01e314e6140821d22f30d6398386a81462e535f64f954eec36175f3c85b
+version=0.13.5
+note=Steam Deck: the browser shows its buttons in Gaming Mode, and works with more sites and captchas.
+deck=https://raw.githubusercontent.com/littlesten/RetroBuddy/downloads/0.13.5/RetroBuddy-SteamDeck-Installer.tar.gz 47212052 797f1bb32c732e3741e467803980595a87f879921841fc71c8e568fda25d4f3a
+windows=https://raw.githubusercontent.com/littlesten/RetroBuddy/downloads/0.13.5/RetroBuddy-Windows-Installer.zip 49926204 088026923cdf7cf40aa1978755648d1b92bd1901d96c4b968b4fc9c9dcec7fa9
