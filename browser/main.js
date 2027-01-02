@@ -1,16 +1,17 @@
-// RetroBuddy's browser. Electron does the browsing with no window of its own: pages are sent to RetroBuddy as pictures, and
-// RetroBuddy sends back the pointer, keys and buttons. They talk over a connection that only this computer can reach.
-const { app, BrowserWindow, session, ipcMain } = require('electron');
+// RetroBuddy's browser. It shows pages in one of two ways. REAL: a plain window of its own, placed over RetroBuddy's, with
+// everything about the browser left as standard. Otherwise pages are sent to RetroBuddy as pictures, which needs some adjustments.
+// They talk over a connection that only this computer can reach.
+const { app, BrowserWindow, session, ipcMain, screen } = require('electron');
 const net = require('net'), fs = require('fs'), path = require('path');
-const E = process.env, PORT = +E.RB_PORT, TOKEN = E.RB_TOKEN || '', DOWN = E.RB_DOWN, HOME = E.RB_HOME || 'https://www.google.com/';
+const E = process.env, PORT = +E.RB_PORT, TOKEN = E.RB_TOKEN || '', DOWN = E.RB_DOWN, REAL = E.RB_WINDOW === '1', HOME = E.RB_HOME || 'https://www.google.com/';
 for (const k of ['RB_PORT', 'RB_TOKEN']) delete process.env[k];
 if (!PORT || !DOWN) app.exit(1);
 const COMING = path.join(DOWN, '.incoming');
-app.setPath('userData', E.RB_PROFILE); if (E.RB_SOFT === '1') app.disableHardwareAcceleration(); app.commandLine.appendSwitch('disable-features', 'HardwareMediaKeyHandling,MediaSessionService,IsolateOrigins,site-per-process,IsolateSandboxedIframes,OriginKeyedProcessesByDefault'); app.commandLine.appendSwitch('disable-site-isolation-trials');      // pages drawn this way can't pass clicks to a box with a process of its own, and captchas live in boxes like that
- app.commandLine.appendSwitch('autoplay-policy', 'user-gesture-required');
+app.setPath('userData', E.RB_PROFILE); if (E.RB_SOFT === '1') app.disableHardwareAcceleration(); if (!REAL) { app.commandLine.appendSwitch('disable-features', 'HardwareMediaKeyHandling,MediaSessionService,IsolateOrigins,site-per-process,IsolateSandboxedIframes,OriginKeyedProcessesByDefault'); app.commandLine.appendSwitch('disable-site-isolation-trials');      // pages drawn this way can't pass clicks to a box with a process of its own, and captchas live in boxes like that
+ app.commandLine.appendSwitch('autoplay-policy', 'user-gesture-required'); }
 if (!app.requestSingleInstanceLock()) app.exit(3);
 const NEVER = new Set('.exe .msi .msix .bat .cmd .com .scr .pif .ps1 .vbs .vbe .js .jse .wsf .hta .lnk .url .reg .dll .sys .cpl .jar .sh .run .deb .rpm .appimage .flatpakref .desktop .apk .dmg .pkg .app'.split(' '));
-let sock, win, wc, full = true, showing = true, asleep = '', size = [1280, 700], zoom = 1, hold = false, lastX = 0, lastY = 0, nextId = 1, quitting = false; const items = new Map();
+let sock, win, wc, full = true, showing = true, asleep = '', size = [1280, 700], zoom = 1, hold = false, placed = false, grab = false, lastX = 0, lastY = 0, nextId = 1, quitting = false; const items = new Map();
 const esc = s => String(s).replace(/\\/g, '\\\\').replace(/\t/g, '\\t').replace(/\r/g, '').replace(/\n/g, '\\n'), un = s => s.replace(/\\(.)/g, (m, c) => c === 't' ? '\t' : c === 'n' ? '\n' : c);
 function send(type, buf) { if (!sock || sock.destroyed) return; const h = Buffer.alloc(5); h.write(type, 0, 'latin1'); h.writeUInt32LE(buf.length, 1); sock.write(h); sock.write(buf); }
 const say = (...a) => send('T', Buffer.from(a.map(esc).join('\t'), 'utf8'));
@@ -50,19 +51,25 @@ function setHold(on) { if (hold === on) return; hold = on; for (const [id, d] of
 const KEY = { Enter: 'Return', Left: 'Left', Right: 'Right', Up: 'Up', Down: 'Down', Backspace: 'Backspace', Delete: 'Delete', Tab: 'Tab', Home: 'Home', End: 'End', PageUp: 'PageUp', PageDown: 'PageDown', Escape: 'Escape' };
 function key(k, mods) { const m = mods ? mods.split(',') : []; const c = KEY[k] || k; wc.sendInputEvent({ type: 'rawKeyDown', keyCode: c, modifiers: m }); if (k === 'Enter') wc.sendInputEvent({ type: 'char', keyCode: '\r', modifiers: m }); wc.sendInputEvent({ type: 'keyUp', keyCode: c, modifiers: m }); }
 // A page drawn this way is never told that it's the one being used, so some of its buttons and boxes act as if you'd gone elsewhere. This tells it, while it's on screen.
-function inUse(on) { try { const d = wc.debugger; if (!d.isAttached()) d.attach('1.3'); d.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: on }).catch(() => {}); } catch (e) { } }
-function visible() { inUse(showing && !asleep); if (showing && !asleep) { full = true; wc.startPainting(); wc.setFrameRate(30); wc.setAudioMuted(false); wc.invalidate(); } else { wc.stopPainting(); wc.setAudioMuted(true); } }
+function inUse(on) { if (REAL) return; try { const d = wc.debugger; if (!d.isAttached()) d.attach('1.3'); d.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: on }).catch(() => {}); } catch (e) { } }
+// Types into whichever box is chosen, wherever on the page it is
+function fill(t, all, enter) { const f = wc.focusedFrame || wc.mainFrame; f.executeJavaScript(`(() => { ${all ? "document.execCommand('selectAll');" : ''} ${t || !all ? `document.execCommand('insertText', false, ${JSON.stringify(t)})` : "document.execCommand('delete')"}; })()`, true).catch(() => {}).then(() => { if (enter) setTimeout(() => key('Enter'), 60); }); }
+function visible() {
+  if (REAL) { const on = showing && !asleep && placed; wc.setAudioMuted(!on); if (on) { if (!win.isVisible()) { win.show(); win.focus(); wc.focus(); } } else if (win.isVisible()) win.hide(); return; }
+  inUse(showing && !asleep); if (showing && !asleep) { full = true; wc.startPainting(); wc.setFrameRate(30); wc.setAudioMuted(false); wc.invalidate(); } else { wc.stopPainting(); wc.setAudioMuted(true); } }
 function resize() { win.setContentSize(size[0], size[1]); wc.setZoomFactor(zoom); full = true; wc.invalidate(); }
 function command(a) {
-  const n = i => Math.round(+a[i]) || 0; switch (a[0]) {
+  const n = i => Math.round(+a[i]) || 0; if (REAL && ['size', 'move', 'down', 'up', 'wheel'].includes(a[0])) return; switch (a[0]) {
+    case 'place': { if (!REAL) break; let r = { x: n(1), y: n(2), width: Math.max(100, n(3)), height: Math.max(80, n(4)) }; if (process.platform === 'win32') r = screen.screenToDipRect(null, r); win.setBounds(r); const f = process.platform === 'win32' ? screen.getDisplayMatching(r).scaleFactor || 1 : 1; zoom = Math.max(.5, Math.min(3, (+a[5] || 1) / f)); wc.setZoomFactor(zoom); placed = true; visible(); break; }
+    case 'focus': if (REAL && win.isVisible()) { win.focus(); wc.focus(); } break; case 'grab': grab = a[1] === '1'; break;
     case 'size': size = [Math.max(200, Math.min(4096, n(1))), Math.max(150, Math.min(4096, n(2)))]; zoom = Math.max(.5, Math.min(3, +a[3] || 1)); resize(); break;
     case 'go': if (asleep) { asleep = ''; visible(); } go(a[1]); break; case 'home': go(HOME); break;
     case 'back': if (wc.navigationHistory.canGoBack()) wc.navigationHistory.goBack(); break; case 'fwd': if (wc.navigationHistory.canGoForward()) wc.navigationHistory.goForward(); break; case 'reload': wc.reload(); break; case 'stop': wc.stop(); break;
     case 'move': wc.sendInputEvent({ type: 'mouseMove', x: n(1), y: n(2), globalX: n(1), globalY: n(2), movementX: n(1) - lastX, movementY: n(2) - lastY, modifiers: a[3] === '1' ? ['leftButtonDown'] : [] }); lastX = n(1); lastY = n(2); break;
     case 'down': case 'up': wc.focus(); wc.sendInputEvent({ type: a[0] === 'down' ? 'mouseDown' : 'mouseUp', x: n(1), y: n(2), globalX: n(1), globalY: n(2), button: 'left', clickCount: n(3) || 1 }); break;
     case 'wheel': wc.sendInputEvent({ type: 'mouseWheel', x: n(1), y: n(2), globalX: n(1), globalY: n(2), deltaX: n(3), deltaY: n(4), canScroll: true, hasPreciseScrollingDeltas: true }); break;
-    case 'key': key(a[1], a[2]); break; case 'text': wc.insertText(a[1]).catch(() => {}); break; case 'edit': if (['copy', 'paste', 'cut', 'selectAll', 'undo'].includes(a[1])) wc[a[1]](); break;
-    case 'settext': wc.selectAll(); setTimeout(() => { if (a[1]) wc.insertText(a[1]).catch(() => {}); else wc.delete(); if (a[2] === '1') setTimeout(() => key('Enter'), 80); }, 30); break;
+    case 'key': key(a[1], a[2]); break; case 'text': if (REAL) { fill(a[1], false, false); break; } wc.insertText(a[1]).catch(() => {}); break; case 'edit': if (['copy', 'paste', 'cut', 'selectAll', 'undo'].includes(a[1])) wc[a[1]](); break;
+    case 'settext': if (REAL) { fill(a[1], true, a[2] === '1'); break; } wc.selectAll(); setTimeout(() => { if (a[1]) wc.insertText(a[1]).catch(() => {}); else wc.delete(); if (a[2] === '1') setTimeout(() => key('Enter'), 80); }, 30); break;
     case 'show': showing = a[1] === '1'; visible(); break;
     case 'sleep': if (a[1] === '1' && !asleep) { asleep = wc.getURL() || HOME; visible(); wc.loadURL('about:blank').catch(() => {}); } else if (a[1] !== '1' && asleep) { const u = asleep; asleep = ''; visible(); wc.loadURL(web(u) ? u : HOME).catch(() => {}); } break;
     case 'dl': dl(a[1], a[2]); break; case 'hold': setHold(a[1] === '1'); break; case 'forget': session.fromPartition('persist:web').clearStorageData().then(() => session.fromPartition('persist:web').clearCache()).then(() => say('forgot')); break; case 'quit': bye(); break;
@@ -77,16 +84,21 @@ app.on('web-contents-created', (e, c) => {
 });
 app.whenReady().then(() => {
   fs.rmSync(COMING, { recursive: true, force: true }); fs.mkdirSync(COMING, { recursive: true });
-  const ses = session.fromPartition('persist:web'); ses.setPermissionRequestHandler((w, p, cb) => cb(false)); ses.setPermissionCheckHandler(() => false); ses.setDevicePermissionHandler(() => false); ses.on('will-download', onDownload); ses.setSpellCheckerEnabled(false);
-  ses.setUserAgent(ses.getUserAgent().replace(/ (Electron|retrobuddy-browser|RetroBuddy Browser|RetroBuddyBrowser)\/\S+/gi, ''));
-  win = new BrowserWindow({ show: false, width: size[0], height: size[1], useContentSize: true, frame: false, skipTaskbar: true, title: 'RetroBuddy Browser', webPreferences: { offscreen: true, session: ses, sandbox: true, contextIsolation: true, nodeIntegration: false, nodeIntegrationInSubFrames: true, webviewTag: false, spellcheck: false, disableDialogs: true, backgroundThrottling: false, preload: path.join(__dirname, 'preload.js') } });
-  wc = win.webContents; wc.setFrameRate(30); wc.on('paint', (e, dirty, image) => paint(dirty, image));
-  for (const ev of ['did-start-loading', 'did-stop-loading', 'did-navigate', 'did-navigate-in-page', 'page-title-updated']) wc.on(ev, () => setImmediate(where)); const again = () => { for (const t of [20, 250]) setTimeout(() => { if (wc && !wc.isDestroyed() && showing && !asleep) { full = true; wc.invalidate(); } }, t); }; wc.on('did-stop-loading', again); ses.on('will-download', again);      // a link that turns out to be a download leaves a blank page until it's drawn again
+  const ses = session.fromPartition('persist:web'), fine = p => REAL && ['clipboard-sanitized-write', 'fullscreen', 'storage-access', 'top-level-storage-access'].includes(p); ses.setPermissionRequestHandler((w, p, cb) => cb(fine(p))); ses.setPermissionCheckHandler((w, p) => fine(p)); ses.setDevicePermissionHandler(() => false); ses.on('will-download', onDownload); ses.setSpellCheckerEnabled(false);
+  if (!REAL) ses.setUserAgent(ses.getUserAgent().replace(/ (Electron|retrobuddy-browser|RetroBuddy Browser|RetroBuddyBrowser)\/\S+/gi, ''));
+  if (REAL) {
+    win = new BrowserWindow({ show: false, width: size[0], height: size[1], useContentSize: true, frame: false, thickFrame: false, roundedCorners: false, hasShadow: false, resizable: false, movable: false, minimizable: false, maximizable: false, fullscreenable: false, skipTaskbar: true, backgroundColor: '#ffffff', title: 'RetroBuddy Browser', webPreferences: { session: ses, sandbox: true, contextIsolation: true, nodeIntegration: false, webviewTag: false, spellcheck: false, preload: path.join(__dirname, 'preload.js') } });
+    wc = win.webContents; win.removeMenu(); win.on('focus', () => say('front', 1)); win.on('blur', () => say('front', 0)); win.on('close', ev => { if (!quitting) { ev.preventDefault(); say('hot', 'Escape', ''); } });
+    const HOT = ['Escape', 'F1', 'F3', 'F5', 'F6', 'F11'], CTRL = ['l', 'j', 'r', '=', '+', '-'];      // RetroBuddy's own keys. While its address bar is in use, it gets the rest as well
+    wc.on('before-input-event', (ev, i) => { const c = i.control || i.meta, mods = (c ? 'c' : '') + (i.shift ? 's' : '') + (i.alt ? 'a' : ''); const ours = grab || (!mods && HOT.includes(i.key)) || (c && !i.alt && CTRL.includes(i.key.toLowerCase())) || (i.alt && !c && ['ArrowLeft', 'ArrowRight'].includes(i.key)); if (!ours) return; ev.preventDefault(); if (i.type === 'keyDown') { if (grab && !c && !i.alt && [...i.key].length === 1) say('typed', i.key); else say('hot', i.key, mods); } });
+  } else win = new BrowserWindow({ show: false, width: size[0], height: size[1], useContentSize: true, frame: false, skipTaskbar: true, title: 'RetroBuddy Browser', webPreferences: { offscreen: true, session: ses, sandbox: true, contextIsolation: true, nodeIntegration: false, nodeIntegrationInSubFrames: true, webviewTag: false, spellcheck: false, disableDialogs: true, backgroundThrottling: false, preload: path.join(__dirname, 'preload.js') } });
+  if (!REAL) { wc = win.webContents; wc.setFrameRate(30); wc.on('paint', (e, dirty, image) => paint(dirty, image)); }
+  for (const ev of ['did-start-loading', 'did-stop-loading', 'did-navigate', 'did-navigate-in-page', 'page-title-updated']) wc.on(ev, () => setImmediate(where)); const again = () => { for (const t of [20, 250]) setTimeout(() => { if (!REAL && wc && !wc.isDestroyed() && showing && !asleep) { full = true; wc.invalidate(); } }, t); }; wc.on('did-stop-loading', again); ses.on('will-download', again);      // a link that turns out to be a download leaves a blank page until it's drawn again
   wc.on('did-finish-load', () => wc.setZoomFactor(zoom)); wc.on('did-navigate', () => wc.setZoomFactor(zoom));
-  wc.on('did-fail-load', (e, code, text, url, main) => { if (main && code !== -3) say('fail', url, text || code); }); wc.on('will-prevent-unload', ev => ev.preventDefault()); wc.on('cursor-changed', (e, t) => say('cursor', t)); wc.on('render-process-gone', (e, d) => { say('crash', d.reason); });
+  wc.on('did-fail-load', (e, code, text, url, main) => { if (main && code !== -3) say('fail', url, text || code); }); wc.on('will-prevent-unload', ev => ev.preventDefault()); wc.on('cursor-changed', (e, t) => say('cursor', t)); wc.on('render-process-gone', (e, d) => { console.error('page gone: ' + d.reason + ' ' + d.exitCode); say('crash', d.reason); });
   ipcMain.on('box', (e, b) => { if (b && typeof b.value === 'string') say('box', String(b.kind).slice(0, 12), b.value.slice(0, 2000)); });
   inUse(true); wc.on('did-navigate', () => inUse(showing && !asleep));
-  sock = net.connect(PORT, '127.0.0.1', () => { sock.setNoDelay(true); sock.write(TOKEN + '\n'); say('ready', process.versions.electron); });
+  sock = net.connect(PORT, '127.0.0.1', () => { sock.setNoDelay(true); sock.write(TOKEN + '\n'); say('ready', process.versions.electron); if (REAL) { const h = win.getNativeWindowHandle(); say('window', h.length >= 8 ? h.readBigUInt64LE() : h.readUInt32LE()); } });
   let buf = ''; sock.setEncoding('utf8'); sock.on('data', s => { buf += s; let i; while ((i = buf.indexOf('\n')) >= 0) { const l = buf.slice(0, i); buf = buf.slice(i + 1); try { command(l.split('\t').map(un)); } catch (x) { } } });
   sock.on('close', bye); sock.on('error', bye);      // RetroBuddy has gone, so there's nobody to show pages to
 });

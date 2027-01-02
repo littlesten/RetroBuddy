@@ -32,7 +32,7 @@ void App::frame(double dt) {
     case S_PROFILES: case S_PROFILE: profile(); break; case S_BUTTONS: buttons(); break; case S_SETTINGS: settings(); break; case S_FOLDER: folder(); break; case S_FIND: findScreen(); break; case S_SETUP: setupScreen(); break; case S_INFO: infoScreen(); break; case S_SETUP2: break; case S_BROWSER: browserScreen(); break; case S_DOWNLOADS: downloadsScreen(); break;
   }
   block.release(); if (job.on) { stepJob(); if (job.on) drawJob(); } else if (scraper.on) { stepInfo(); if (scraper.on) drawInfo(); } else if (upShow) drawUpdate(); else if (kitShow) drawKit(); else if (kp.on) { if (kp.mode == 3) drawWebKeys(); else drawKeypad(); } else if (!dlg.empty()) drawDialog();
-  if (toastT > 0) { toastT -= (float)dt; int a = (int)(std::min(1.f, toastT / .3f) * 235); if (a > 0) { std::string m = ui.fit(F_BODY, 20, toastMsg, ui.W - 120); float w = ui.width(F_BODY, 20, m) + 40; float ty = (!gb && st.back() == S_LIBRARY) || st.back() == S_BROWSER ? ui.H - 118 : 16; ui.round({24, ty, w, 42}, 21, col::night, a); ui.text(F_BODY, 20, 44, ty + 9, m, col::white, 0, a); } }
+  if (toastT > 0) { toastT -= (float)dt; int a = (int)(std::min(1.f, toastT / .3f) * 235); if (a > 0) { std::string m = ui.fit(F_BODY, 20, toastMsg, st.back() == S_BROWSER ? ui.W - (ui.showPad() ? 780 : 420) : ui.W - 120); float w = ui.width(F_BODY, 20, m) + 40; float ty = (!gb && st.back() == S_LIBRARY) ? ui.H - 118 : st.back() == S_BROWSER ? ui.H - 53 : 16; ui.round({24, ty, w, 42}, 21, col::night, a); ui.text(F_BODY, 20, 44, ty + 9, m, col::white, 0, a); } }
 #ifdef RB_TEST
   extern void testShot(UI&); testShot(ui);
 #endif
