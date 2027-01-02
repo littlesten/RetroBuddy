@@ -13,7 +13,7 @@
 #include <memory>
 #define APP_NAME "RetroBuddy"
 #ifndef APP_VERSION
-#define APP_VERSION "0.13.3"
+#define APP_VERSION "0.13.4"
 #endif
 
 // ---- per-console profile
@@ -98,7 +98,7 @@ struct App {
   void topBar(); void library(); void consoles(); void emptyShelf(); void gameGrid(); void pause(); void states(); void cheatList(); void search(); void profiles(); void profile(); void buttons(); void settings(); void folder();
   struct Row { std::string label, value; bool adj = false; int state = -1; bool on = true; std::string sub; };
   int rows(int id, Rect area, const std::vector<Row>& r, int* adj = nullptr, float rh = 60);
-  Rect frameUI(const std::string& title, const std::string& sub, bool game); void hints(const std::vector<std::pair<int, std::string>>& h);
+  Rect frameUI(const std::string& title, const std::string& sub, bool game); void hints(const std::vector<std::pair<int, std::string>>& h); float progressChip(bool dark, bool live); std::set<int> dlBatch; int dlEnded = 0, dlBroke = 0, inBase = 0; double dlIdle = 0; float chipW = 0; bool chipTap = false;      // chipW: how much of the bottom left corner it takes
   void toast(const std::string& s) { gameLog.line(s); toastMsg = s; toastT = 2.4f; } void message(const std::string& t, const std::string& b) { gameLog.line("Message shown: " + t + ". " + b); ask(t, b, {"OK"}, {}); }
   void ask(const std::string& t, const std::string& b, std::vector<std::string> o, std::function<void(int)> cb) { int s = o.size() > 1 && o[1] == "Cancel" && o[0] != "Replace"; dlg.push_back({t, b, std::move(o), std::move(cb), s}); ui.eat(); }
   void drawDialog(); void drawKeypad(); void enter(const std::string& title, const std::string& hint, int mode, int max, const std::string& start, std::function<void(const std::string&)> cb);

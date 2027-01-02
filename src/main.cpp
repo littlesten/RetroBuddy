@@ -27,12 +27,14 @@ void App::frame(double dt) {
   artBudget = 2; Screen s = st.back(); ui.begin(s == S_GAME ? 0x000000 : gb ? col::night : col::shell);
   ui.pointer(s == S_GAME && dlg.empty() && !kp.on);
   UI::BlockInput block(ui, !dlg.empty() || kp.on || job.on || scraper.on || upShow || kitShow); stepUpdate(); stepDownloads(dt); s = st.back(); if (fresh && !gb && !setup.on && st.back() == S_LIBRARY && dlg.empty() && !kp.on && !job.on && !scraper.on && !upShow && !kitShow && !intake.on) offerCovers();
+  chipW = 0; chipTap = false;
   switch (s) {
     case S_LIBRARY: library(); if (!gb && st.back() == S_LIBRARY && dlg.empty() && !job.on && !scraper.on) watch(dt); break; case S_GAME: play(dt); if (gb && st.back() == S_GAME) drawGame(false); else if (gb) drawGame(true); break; case S_PAUSE: pause(); break; case S_STATES: states(); break; case S_CHEATS: cheatList(); break; case S_SEARCH: search(); break;
     case S_PROFILES: case S_PROFILE: profile(); break; case S_BUTTONS: buttons(); break; case S_SETTINGS: settings(); break; case S_FOLDER: folder(); break; case S_FIND: findScreen(); break; case S_SETUP: setupScreen(); break; case S_INFO: infoScreen(); break; case S_SETUP2: break; case S_BROWSER: browserScreen(); break; case S_DOWNLOADS: downloadsScreen(); break;
   }
+  if (chipTap && dlg.empty() && !kp.on && s == st.back() && (s == S_LIBRARY || s == S_BROWSER || s == S_SETTINGS || s == S_PAUSE || s == S_INFO)) { sel[S_DOWNLOADS] = 0; go(S_DOWNLOADS); }
   block.release(); if (job.on) { stepJob(); if (job.on) drawJob(); } else if (scraper.on) { stepInfo(); if (scraper.on) drawInfo(); } else if (upShow) drawUpdate(); else if (kitShow) drawKit(); else if (kp.on) { if (kp.mode == 3) drawWebKeys(); else drawKeypad(); } else if (!dlg.empty()) drawDialog();
-  if (toastT > 0) { toastT -= (float)dt; int a = (int)(std::min(1.f, toastT / .3f) * 235); if (a > 0) { std::string m = ui.fit(F_BODY, 20, toastMsg, st.back() == S_BROWSER ? ui.W - (ui.showPad() ? 780 : 420) : ui.W - 120); float w = ui.width(F_BODY, 20, m) + 40; float ty = (!gb && st.back() == S_LIBRARY) ? ui.H - 118 : st.back() == S_BROWSER ? ui.H - 53 : 16; ui.round({24, ty, w, 42}, 21, col::night, a); ui.text(F_BODY, 20, 44, ty + 9, m, col::white, 0, a); } }
+  if (toastT > 0) { toastT -= (float)dt; int a = (int)(std::min(1.f, toastT / .3f) * 235); if (a > 0) { std::string m = ui.fit(F_BODY, 20, toastMsg, st.back() == S_BROWSER ? ui.W - (ui.showPad() ? 780 : 420) - chipW : ui.W - 120); float w = ui.width(F_BODY, 20, m) + 40; float ty = (!gb && st.back() == S_LIBRARY) ? ui.H - 118 : st.back() == S_BROWSER ? ui.H - 53 : 16; float tx = st.back() == S_BROWSER && chipW > 0 ? chipW + 12 : 24; ui.round({tx, ty, w, 42}, 21, col::night, a); ui.text(F_BODY, 20, tx + 20, ty + 9, m, col::white, 0, a); } }
 #ifdef RB_TEST
   extern void testShot(UI&); testShot(ui);
 #endif
