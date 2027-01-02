@@ -28,6 +28,7 @@ struct UI {
   std::vector<std::string> wrap(Font f, float size, const std::string& s, float w);
   bool clicked(Rect r) { return click && r.has(mx, my); }
   void clip(const Rect* r); void image(SDL_Texture* t, Rect r);
+  bool aside = false; SDL_Texture* asideT = nullptr; int asideW = 0, asideH = 0; void copyOut(SDL_Rect r, std::vector<u32>& to);      // aside: draw to a picture first, so parts of it can be read back
   SDL_FRect px(Rect r) { return {r.x * S, r.y * S, r.w * S, r.h * S}; }
   // hides input from the screen underneath while a dialog is open, then hands it back
   struct BlockInput { UI& u; bool on; bool h[B_N], r[B_N], k[SDL_NUM_SCANCODES]; bool c; float w; std::string t; int lk, lb;

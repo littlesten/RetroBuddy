@@ -6,6 +6,11 @@
 #include <mutex>
 #include <thread>
 extern const char* ENGINE_VER;
+#ifdef _WIN32
+const bool WEB_BARS = false;
+#else
+const bool WEB_BARS = true;      // the page's window shows our bars as well, as Gaming Mode only shows one window at a time
+#endif
 class BrowserKit {      // fetches the browser part, once
 public:
   enum { IDLE, GETTING, CHECKING, UNPACKING, READY, BAD }; std::atomic<int> state{IDLE}; std::atomic<bool> stop{false}; std::atomic<u64> done{0}; std::string err; ~BrowserKit() { end(); }

@@ -24,7 +24,7 @@ void App::frame(double dt) {
   if (ui.deck && deckNote && !noteShown && ui.keyNoPad && !ui.padSeen && st.back() == S_LIBRARY && dlg.empty() && !kp.on) {
     noteShown = true; ask("Open " APP_NAME " from Steam", "The Deck's controls are reaching the app as a keyboard and mouse, so L1, R1, L2, R2 and others won't work properly in games. Close this, then open " APP_NAME " from your Steam library. That works in Desktop Mode too.", {"OK", "Don't show this again"}, [this](int i) { if (i) { deckNote = false; saveConfig(); } });
   }
-  artBudget = 2; Screen s = st.back(); ui.begin(s == S_GAME ? 0x000000 : gb ? col::night : col::shell);
+  artBudget = 2; Screen s = st.back(); ui.aside = WEB_BARS && webNow && s == S_BROWSER && web.on(); ui.begin(s == S_GAME ? 0x000000 : gb ? col::night : col::shell);
   ui.pointer(s == S_GAME && dlg.empty() && !kp.on);
   UI::BlockInput block(ui, !dlg.empty() || kp.on || job.on || scraper.on || upShow || kitShow); stepUpdate(); stepDownloads(dt); s = st.back(); if (fresh && !gb && !setup.on && st.back() == S_LIBRARY && dlg.empty() && !kp.on && !job.on && !scraper.on && !upShow && !kitShow && !intake.on) offerCovers();
   chipW = 0; chipTap = false;
@@ -45,6 +45,7 @@ void App::frame(double dt) {
 #endif
     { ui.quit = false; ask("Close " APP_NAME "?", dlBusy() ? "Downloads that haven't finished will stop, and need starting again." : "A game is still being added. It stays in the downloads folder for next time.", {"Stay", "Close anyway"}, [this](int k) { if (k == 1) ui.quit = true; else sureQuit = false; }); dlg.back().cb = [this](int k) { if (k == 1) ui.quit = true; else sureQuit = false; }; }
   }
+  if (ui.asideT && st.back() == S_BROWSER && webShown) sendBars();
   ui.end();
 }
 void App::run() {

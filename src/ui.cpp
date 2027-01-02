@@ -81,10 +81,11 @@ void UI::poll() {
   }
 }
 void UI::begin(u32 bg) {
-  int w, h; SDL_GetRendererOutputSize(ren, &w, &h); float s = std::min(w / 1280.f, h / 720.f); if (std::fabs(s - S) > .001f) { S = s; for (auto& a : atl) SDL_DestroyTexture(a.second.t); atl.clear(); }
+  int w, h; SDL_SetRenderTarget(ren, nullptr); SDL_GetRendererOutputSize(ren, &w, &h); if (aside && (!asideT || asideW != w || asideH != h)) { if (asideT) SDL_DestroyTexture(asideT); asideT = SDL_CreateTexture(ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, asideW = w, asideH = h); if (asideT) SDL_SetTextureBlendMode(asideT, SDL_BLENDMODE_NONE); } if (!aside && asideT) { SDL_DestroyTexture(asideT); asideT = nullptr; } if (asideT) SDL_SetRenderTarget(ren, asideT); float s = std::min(w / 1280.f, h / 720.f); if (std::fabs(s - S) > .001f) { S = s; for (auto& a : atl) SDL_DestroyTexture(a.second.t); atl.clear(); }
   W = w / S; H = h / S; SDL_RenderSetClipRect(ren, nullptr); SDL_SetRenderDrawColor(ren, bg >> 16, bg >> 8 & 255, bg & 255, 255); SDL_RenderClear(ren);
 }
-void UI::end() { SDL_RenderPresent(ren); }
+void UI::end() { if (asideT) { SDL_SetRenderTarget(ren, nullptr); SDL_RenderSetClipRect(ren, nullptr); SDL_RenderCopy(ren, asideT, nullptr, nullptr); } SDL_RenderPresent(ren); }
+void UI::copyOut(SDL_Rect r, std::vector<u32>& to) { to.assign((size_t)r.w * r.h, 0); if (r.w > 0 && r.h > 0) SDL_RenderReadPixels(ren, &r, SDL_PIXELFORMAT_ABGR8888, to.data(), r.w * 4); }
 void UI::rect(Rect r, u32 c, int a) { int x = (int)std::lround(r.x * S), y = (int)std::lround(r.y * S); SDL_Rect q{x, y, (int)std::lround((r.x + r.w) * S) - x, (int)std::lround((r.y + r.h) * S) - y}; SDL_SetRenderDrawColor(ren, c >> 16, c >> 8 & 255, c & 255, a); SDL_RenderFillRect(ren, &q); }
 void UI::round(Rect r, float rad, u32 c, int a) {
   rad = std::min(rad, std::min(r.w, r.h) / 2); SDL_Rect o{(int)std::lround(r.x * S), (int)std::lround(r.y * S), (int)std::lround((r.x + r.w) * S), (int)std::lround((r.y + r.h) * S)}; int R = (int)std::lround(rad * S), w = o.w - o.x, h = o.h - o.y;
